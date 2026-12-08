@@ -184,14 +184,14 @@ for (const r of WEIGHT_ROWS) {
   weightFields.set(r.key, field);
 }
 fillWeights();
-// UXP는 HTML의 style 속성을 style.display로 읽어 주지 않아 첫 클릭이 '숨기기'가 됐음 → 열림 상태를 변수로 들고 'block'/'none'을 직접
-let weightsOpen = false;
-$('weights').style.display = 'none';
+// 굵기 설정: 패널이 작아도 잘리지 않게 따로 뜨는 창 (UXP dialog)
 $('weights-toggle').addEventListener('click', () => {
-  weightsOpen = !weightsOpen;
-  $('weights').style.display = weightsOpen ? 'block' : 'none';
-  $('weights-toggle').textContent = weightsOpen ? '굵기 설정 닫기' : '굵기 설정';
+  const dlg = $('weights');
+  fillWeights();
+  try { Promise.resolve(dlg.uxpShowModal({ title: '굵기 설정', resize: 'none', size: { width: 300, height: 330 } })).catch(e => console.error(e)); }
+  catch (e) { console.error(e); try { dlg.showModal(); } catch (e2) { console.error(e2); } }
 });
+$('weights-close').addEventListener('click', () => { try { $('weights').close(); } catch (e) { console.error(e); } });
 $('weights-reset').addEventListener('click', () => { weights = { ...DEFAULT_WEIGHTS }; onWeightsChanged(); });
 $('insert').addEventListener('click', insert);
 $('clear').addEventListener('click', clear);

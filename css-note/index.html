@@ -7,7 +7,7 @@
   .opt { margin-bottom: 6px; }
   .row { display: flex; flex-wrap: wrap; margin-top: 4px; margin-bottom: 8px; }
   .row sp-button { margin: 0 6px 6px 0; }
-  #weights { margin-bottom: 8px; }
+  #weights { color: var(--uxp-host-text-color); font-size: 12px; padding: 12px; }
   /* 좁은 패널에서도 보이게 두 칸씩 (9줄 → 5줄) */
   #weight-rows { display: flex; flex-wrap: wrap; }
   .wrow { display: flex; align-items: center; width: 50%; min-width: 118px; margin-bottom: 4px; }
@@ -34,10 +34,15 @@
     <sp-button id="clear" variant="secondary">전체 지우기</sp-button>
   </div>
   <div class="row"><sp-button id="weights-toggle" variant="secondary" quiet>굵기 설정</sp-button></div>
-  <div id="weights" style="display: none">
+  <!-- 굵기 표는 따로 뜨는 창으로 (패널이 작아도 잘리지 않게) -->
+  <dialog id="weights">
+    <p>굵기 이름 → font-weight 숫자</p>
     <div id="weight-rows"></div>
-    <sp-button id="weights-reset" variant="secondary">기본값으로</sp-button>
-  </div>
+    <div class="row">
+      <sp-button id="weights-reset" variant="secondary">기본값으로</sp-button>
+      <sp-button id="weights-close">닫기</sp-button>
+    </div>
+  </dialog>
   <script src="main.js"></script>
 </body>
 </html>
