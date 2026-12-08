@@ -790,8 +790,8 @@ async function runCase(spec, report, save) {
       addCheck(c, '박스 b → … border-radius 12px 12px 0 0', cardOf(ids.b)?.text === want.b, { card: cardOf(ids.b)?.text ?? null });
       addCheck(c, '박스 c (픽셀 + 레이어 스타일 획) → width·height + border', cardOf(ids.c)?.text === want.c, { card: cardOf(ids.c)?.text ?? null });
       addCheck(c, '박스 D (획·모서리 없음) → width·height·background-color (F48)', cardOf(ids.d)?.text === want.d, { card: cardOf(ids.d)?.text ?? null });
-      // 레이어 카드: 박스 넷 + 대표 이미지·상품 카드·구매 버튼(픽셀) = 서로 다른 CSS 일곱
-      addCheck(c, '레이어 카드 수 7', plan.layerCount === 7, { layerCount: plan.layerCount, cards: c.read.boxCards });
+      // 레이어 카드: 박스 넷만. 그룹 안 대표 이미지·상품 카드·구매 버튼(픽셀, width·height뿐)은 카드 없음 (F51)
+      addCheck(c, '레이어 카드 수 4 (그룹 안 width·height뿐인 이미지는 없음, F51)', plan.layerCount === 4, { layerCount: plan.layerCount, cards: c.read.boxCards });
     }
     if (spec.case === 'p-layer-css') { // 레이어마다 맞는 카드 (F48). 키가 틀리면 fixtureInfo.probe에 실제 정보
       const ids = c.fixtureInfo.ids || {};

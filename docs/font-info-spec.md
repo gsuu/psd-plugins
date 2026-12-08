@@ -191,3 +191,4 @@ TDD: 숫자 형식, 자동 행간, 자간 계산(2배), 색 대문자, 같은 �
 - 읽기 (읽기만, 원본은 안 바꿈): 글자는 textKey + layerEffects + 문서 globalAngle을 한 번의 batchPlay로(실패하면 textKey만). 도형은 AGMStrokeStyleInfo·keyOriginType·layerEffects·adjustment, 이미지는 layerEffects를 한 번의 batchPlay로(실패하면 F37 키만). 불투명도·채우기 불투명도·혼합 모드는 DOM 값(0~100, 이름 — batchPlay 값의 단위가 0~255일 수 있어서)
 - 패널: "선택한 레이어 n개 · 글자 스타일 m개[ · 레이어 k개] · {배율}배 시안으로 적어요" ("테두리 b개" 대신)
 - 자체 검사: 새 케이스 p-layer-css (2배 문서: 둥근 사각형 + 드롭 섀도 + 불투명도 50, 그라디언트 채우기, 픽셀 + 드롭 섀도, 가운데 글자 + 드롭 섀도 + 획, 곱하기 모양) — 카드 글자 정확히, 원본 그대로, 실행 취소 한 번, 지우기. 읽은 원래 값은 fixtureInfo.probe에. l-borders 기대값은 width·height부터로 바뀜(박스 D도 카드)
+- F51: 선택한 그룹 안의 이미지(픽셀·스마트 오브젝트)는 width·height 말고 적을 게 있을 때만 카드 (box-shadow, opacity ≠ 1, mix-blend-mode, border·border-radius, 주석). 직접 선택한 이미지는 늘 카드(width·height만이라도). 도형은 늘 카드. 자체 검사 l-borders 레이어 카드 수 7 → 4

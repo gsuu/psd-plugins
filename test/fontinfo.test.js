@@ -577,3 +577,34 @@ describe('레이어 속성 CSS (F48)', () => {
     expect(parts(p)[0].text).not.toMatch(/-webkit-|-moz-|-ms-/);
   });
 });
+
+// F51: 선택한 그룹 안의 이미지(픽셀·스마트 오브젝트)는 width·height 말고 더 적을 게 있을 때만 카드. 직접 선택한 이미지는 늘 카드. 도형은 늘 카드
+describe('그룹 안 이미지 카드 (F51)', () => {
+  const px = v => ({ _unit: 'pixelsUnit', _value: v });
+  const rgb = (r, g, b) => ({ _obj: 'RGBColor', red: r, grain: g, blue: b });
+  const L = (id, bounds, extra = {}) => ({ id, name: 'l' + id, kind: 'layer', visible: true, bounds, ...extra });
+  const plainImg = { kind: 'pixel', props: layerProps({ opacity: 100, fillOpacity: 100, mode: 'normal' }) };
+  const shadowImg = { kind: 'pixel', props: layerProps({ effects: { layerEffects: { dropShadow: { enabled: true, color: rgb(0, 0, 0), distance: px(4), blur: px(4) } } } }) };
+  const halfImg = { kind: 'pixel', props: layerProps({ opacity: 50 }) };
+  const blendImg = { kind: 'pixel', props: layerProps({ mode: 'multiply' }) };
+  const box = { border: { widthPx: 2, color: { r: 0, g: 0, b: 0 }, opacity: 100, dashed: false }, radii: null };
+  const plainShape = { kind: 'shape', props: layerProps({}) };
+  const tree = () => [G(1, 'A', [
+    T(10, B(0, 0, 50, 20)),
+    L(11, B(0, 100, 300, 200), { css: plainImg }),
+    L(12, B(0, 300, 300, 400), { css: shadowImg }),
+    L(13, B(0, 500, 300, 600), { css: halfImg }),
+    L(14, B(0, 700, 300, 800), { css: blendImg }),
+    L(15, B(0, 900, 300, 1000), { css: plainImg, box }),
+    L(16, B(0, 1100, 300, 1200), { css: plainShape }),
+  ])];
+  const ids = secs => secs.map(s => s.texts.map(t => t.id));
+  it('그룹을 선택하면: width·height뿐인 이미지는 빼고, 그림자·opacity·혼합 모드·테두리가 있는 이미지와 도형은 둠', () => {
+    expect(ids(sectionsOfSelection(tree(), [1]))).toEqual([[10, 12, 13, 14, 15, 16]]);
+  });
+  it('이미지를 직접 선택하면 width·height뿐이어도 카드', () => {
+    expect(ids(sectionsOfSelection(tree(), [11]))).toEqual([[11]]);
+    const p = planFontInfo(sectionsOfSelection(tree(), [11]), { canvasW: 1700, canvasH: 3000, contentRight: 1500, designRight: 750, occupied: [], scale: 2 });
+    expect(p.blocks[0].parts[0].lines).toEqual(['width: 150px;', 'height: 50px;']);
+  });
+});

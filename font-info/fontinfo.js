@@ -79,6 +79,9 @@ const textOf = l => ({ id: l.id, name: l.name, contents: l.contents ?? l.name, r
 // css = { kind: 'shape'|'pixel', props } (읽은 레이어 속성), box = 테두리·모서리. 둘 다 없거나 배경 레이어·상자 없는 것은 뺌
 const boxOf = l => ({ id: l.id, name: l.name, contents: l.name, rect: l.bounds, styles: [], box: l.box || null, css: l.css || null });
 const isBox = l => l.kind !== 'text' && l.kind !== 'group' && !!(l.box || l.css) && !l.background && !!l.bounds;
+// F51: 그룹 안 이미지(픽셀·스마트 오브젝트)는 width·height 말고 적을 게 있을 때만(그림자·opacity·혼합 모드·테두리·주석).
+// 도형과 box만 있는 항목(F37)은 늘 둠. 직접 선택한 이미지는 이 검사를 안 거침 (sectionsOfSelection)
+const worthInGroup = l => l.css?.kind !== 'pixel' || formatLayer('pixel', l.css.props, { bounds: null, scale: 1, box: l.box || null }).lines.length > 0;
 // 계획 안 항목이 레이어 카드(글자 아님)인지
 const isLayerItem = t => !!(t.box || t.css);
 // 레이어 카드 글자 (F48): css가 있으면 width·height부터 전부, box만 있으면 F37 줄만
@@ -94,7 +97,7 @@ function collect(list, out) {
       if (isMemoGroup(l.name) || isInfoGroup(l)) continue;
       collect(l.children || [], out);
     } else if (l.kind === 'text') out.push(textOf(l));
-    else if (isBox(l)) out.push(boxOf(l));
+    else if (isBox(l) && worthInGroup(l)) out.push(boxOf(l));
   }
 }
 
@@ -128,7 +131,8 @@ export function subGroupId(name) {
   return m ? +m[1] : null;
 }
 // 선택 → 구역: 선택한 레이어마다 구역 하나(이름 = 그 레이어 이름, sourceId = 그 레이어 id), 레이어 패널 순서(위→아래).
-//  글자 레이어 → 그 글자, 그룹 → 안의 보이는 글자·테두리 박스(안쪽 메모 그룹은 뺌), 테두리·모서리 박스 → 그 박스.
+//  글자 레이어 → 그 글자, 그룹 → 안의 보이는 글자·도형·이미지(F51: 이미지는 width·height 말고 적을 게 있을 때만, 안쪽 메모 그룹은 뺌),
+//  도형·이미지·테두리 박스 → 그 레이어 (직접 선택한 이미지는 늘 카드).
 //  숨김(자기나 위 그룹), 우리 그룹과 그 안, 이미 선택한 그룹 안에서 또 선택한 것(중복)은 뺌. 글자·박스가 없으면 구역 없음
 export function sectionsOfSelection(tree, ids) {
   const want = new Set(ids || []);
