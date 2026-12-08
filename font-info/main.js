@@ -14,6 +14,8 @@ const NO_SEL = 'PSD에서 레이어를 먼저 선택해 주세요'; // 선택한
 const boxes = p => (p.boxCount > 0 ? ` · 테두리 ${p.boxCount}개` : '');
 const READ_FAIL = '글자 정보를 읽지 못했어요';
 const CLEARED = '폰트 정보를 지우고 캔버스를 원래 크기로 돌려놨어요';
+const NOTHING = '지울 폰트 정보가 없어요';
+const HINT = '레이어를 선택하고 [폰트 정보 넣기]를 눌러 주세요'; // 가볍게 (F47): 레이어를 클릭할 때마다 읽지 않음
 
 const $ = id => document.getElementById(id);
 const show = (id, on) => { $(id).style.display = on ? '' : 'none'; };
@@ -51,6 +53,16 @@ function replan() {
   setStatus(!n ? NO_SEL : cur.plan.blocks.length ? `선택한 레이어 ${n}개 · 글자 스타일 ${cur.plan.styleCount}개${boxes(cur.plan)} · ${s}배 시안으로 적어요` : NO_TEXT);
 }
 
+// 가볍게 (F47): 문서를 읽지 않고 안내만. 배율은 파일 이름·폭으로만 (읽기 없음)
+function idle(text = null) {
+  const doc = app.documents.length ? app.activeDocument : null;
+  if (!doc) { cur = null; show('insert', false); show('clear', false); setStatus(NO_DOC); return; }
+  const r = { docId: doc.id, name: doc.name, width: Math.round(doc.width) };
+  setRadio('scale', scaleFor(r));
+  show('insert', true); enable('insert', true); show('clear', true);
+  setStatus(text || HINT);
+}
+
 // light: 선택만 바뀐 때 — 선택한 부분만 새로 읽음 (같은 문서의 앞선 전체 읽기를 씀)
 async function refresh({ light = false } = {}) {
   const my = ++seq;
@@ -81,12 +93,10 @@ const insert = once(async () => {
   try {
     await insertFontInfo(plan, infoFont(os.platform(), hasFont, true), r.read.docId, { selection: r.read.selectedIds });
     const text = `폰트 정보를 넣었어요 · 선택한 레이어 ${plan.sectionCount}개, 스타일 ${plan.styleCount}개${boxes(plan)}`;
-    await refresh();
-    sticky = cur ? { key: selKey(cur.read), text } : null;
-    setStatus(text);
+    idle(text); // 넣은 뒤 다시 읽지 않음 (F47)
   } catch (e) {
     console.error(FAIL, describeFailure(e)); // 원인은 콘솔에만, 화면에는 FAIL 문구만
-    await refresh();
+    idle();
     // 우리 새 레이어를 대지 밖으로 꺼내지 못한 경우만 대지 문구
     if (app.documents.length) setStatus(e?.artboard || lastFailure()?.artboard ? ARTBOARD_FAIL : FAIL);
   }
@@ -95,9 +105,8 @@ const insert = once(async () => {
 const clear = once(async () => {
   try {
     const done = await clearFontInfo();
-    await refresh();
-    if (done) { sticky = cur ? { key: selKey(cur.read), text: CLEARED } : null; setStatus(CLEARED); }
-  } catch (e) { console.error(e); await refresh(); }
+    idle(done ? CLEARED : NOTHING);
+  } catch (e) { console.error(e); idle(); }
 });
 
 const onScale = () => { if (quiet) return; const v = +getRadio('scale'); if (!cur || !v || v === cur.scale) return; chosen = { docId: cur.read.docId, scale: v }; replan(); };
@@ -110,23 +119,16 @@ $('insert').addEventListener('click', insert);
 $('clear').addEventListener('click', clear);
 $('reload').addEventListener('click', () => { refresh(); });
 
-entrypoints.setup({ panels: { psdDiffPanel: { show: () => { refresh(); } } } });
-// 문서를 바꾸거나 열고 닫고 새로 만들 때는 전체 읽기. 레이어 선택이 바뀌면 (F42) 선택한 부분만, 300ms 모아서, 넣는 중에는 안 함
+entrypoints.setup({ panels: { psdDiffPanel: { show: () => { idle(); } } } });
+// 가볍게 (F47): 자동으로 문서를 읽지 않음. 문서를 바꾸거나 열고 닫을 때는 안내만 (읽기 없음).
+// 선택한 레이어 개수·스타일 수는 [새로 읽기]를 누를 때만
 const isDocEvent = (event, desc) => {
   if (event === 'select') return desc?._target?.[0]?._ref === 'document';
   if (event === 'make') return desc?.new?._obj === 'document' || desc?._target?.[0]?._ref === 'document';
   return true;
 };
-const isLayerSelect = (event, desc) => (event === 'select' && desc?._target?.[0]?._ref === 'layer') || event === 'selectNoLayers' || event === 'selectAllLayers';
-let selTimer = null;
-action.addNotificationListener(['select', 'selectNoLayers', 'selectAllLayers', 'open', 'close', 'make'], (event, desc) => {
-  if (busy) return;
-  if (isLayerSelect(event, desc)) {
-    clearTimeout(selTimer);
-    selTimer = setTimeout(() => { if (!busy) refresh({ light: true }); }, 300);
-    return;
-  }
-  if (!isDocEvent(event, desc)) return;
-  refresh();
+action.addNotificationListener(['select', 'open', 'close', 'make'], (event, desc) => {
+  if (busy || !isDocEvent(event, desc)) return;
+  idle();
 });
-refresh();
+idle();

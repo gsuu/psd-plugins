@@ -325,10 +325,14 @@ describe('카드 계획', () => {
       expect(b.parts).toHaveLength(2);
       expect(b.connectors.map(c => [c.layerId, c.n])).toEqual([[1, 1], [3, 2]]);
       const [c0, c1] = b.parts;
-      expect(b.connectors[0].line).toEqual([[300, 20], [790, 20], [790, c0.y + 53], [c0.x, c0.y + 53]]);
+      // F47: 점 없음, 글자 가운데가 카드 높이 안이면 가로 한 줄로 카드 왼쪽까지
+      const inside = (c, mid) => mid >= c.y && mid <= c.y + c.height;
+      expect(inside(c0, 20)).toBe(true);
+      expect(b.connectors[0].line).toEqual([[300, 20], [c0.x, 20]]);
       expect(b.connectors[1].line[0]).toEqual([400, 80]);
-      expect(b.connectors[1].line.at(-1)).toEqual([c1.x, c1.y + 53]);
-      expect(b.connectors[0].dot).toEqual({ x: 300, y: 20, d: 12 });
+      if (inside(c1, 80)) expect(b.connectors[1].line).toEqual([[400, 80], [c1.x, 80]]);
+      else expect(b.connectors[1].line.at(-1)).toEqual([c1.x + 48, 80 < c1.y ? c1.y : c1.y + c1.height]);
+      expect(b.connectors.every(c => c.dot === null && c.line.length <= 3)).toBe(true);
     });
     it('대지 문서(connectors: false)면 없음', () => {
       expect(planFontInfo([sec('S', 0, [tx(1, B(10, 0, 300, 40), '위')])], { ...base, connectors: false }).blocks[0].connectors).toEqual([]);
@@ -336,9 +340,16 @@ describe('카드 계획', () => {
     it('길이 0 구간은 뺌, 캔버스 밖까지 나간 레이어는 gutter에서 시작 (거꾸로 안 감)', () => {
       // 글자 가운데 = 첫 줄 가운데(0 + 32 + 21 = 53)
       const same = planFontInfo([sec('S', 0, [tx(1, B(10, 0, 100, 106), '가')])], base).blocks[0].connectors[0].line;
-      expect(same).toEqual([[100, 53], [790, 53], [830, 53]]);
+      expect(same).toEqual([[100, 53], [830, 53]]);
       const wide = planFontInfo([sec('S', 0, [tx(1, B(10, 0, 1200, 40), '가')])], base).blocks[0].connectors[0].line;
-      expect(wide).toEqual([[790, 20], [790, 53], [830, 53]]);
+      expect(wide).toEqual([[790, 20], [830, 20]]);
+    });
+    it('글자가 카드 높이 밖이면 가로 → 세로 2구간, 카드 위·아래 끝에서 멈춤 (F47)', () => {
+      const occ = [{ left: 760, top: 0, right: 1700, bottom: 200, text: true }];
+      const p = planFontInfo([sec('S', 0, [tx(1, B(10, 0, 300, 40), '가')])], { ...base, occupied: occ });
+      const [c] = p.blocks[0].parts, ln = p.blocks[0].connectors[0].line;
+      expect(c.y).toBeGreaterThan(40);
+      expect(ln).toEqual([[300, 20], [c.x + 48, 20], [c.x + 48, c.y]]);
     });
   });
 });
@@ -416,7 +427,7 @@ describe('테두리·모서리 박스 (F37)', () => {
     expect(parts[1].layerIds).toEqual([11, 12]);
     expect(parts[1].y - 100).toBeLessThanOrEqual(300); // 글자 카드 아래로 밀려도 FAR 안
     expect(p.blocks[0].connectors.map(c => c.layerId)).toEqual([10, 11, 13]);
-    expect(p.blocks[0].connectors[1].dot).toMatchObject({ x: 200, y: 130 });
+    expect(p.blocks[0].connectors[1].line[0]).toEqual([200, 130]);
     expect([p.styleCount, p.boxCount]).toEqual([1, 2]);
     expect(planFontInfo(sectionsOf([T(1, B(0, 0, 9, 9))]), base).boxCount).toBe(0);
   });

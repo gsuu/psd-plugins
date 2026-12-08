@@ -319,8 +319,13 @@ function planCards(sections, { canvasW, canvasH, contentRight, designRight = nul
       const ty = p.y + pad + lineHeight / 2;
       const mid = (t.rect.top + t.rect.bottom) / 2;
       const x0 = Math.min(t.rect.right, gx); // 캔버스 밖까지 나간 레이어도 거꾸로 가지 않게 시작 x는 gutter를 넘지 않음
-      const line = [[x0, mid], [gx, mid], [gx, ty], [p.x, ty]].filter((pt, i, a) => !i || pt[0] !== a[i - 1][0] || pt[1] !== a[i - 1][1]);
-      b.connectors.push({ layerId: t.id, n: b.connectors.length + 1, line, dot: { x: x0, y: mid, d: 6 * k } });
+      // 가볍게 (F47): 점 없이 1~2구간. 카드 높이 안이면 가로 한 줄로 카드 왼쪽까지,
+      // 아니면 가로로 카드 쪽(카드 왼쪽 + 24k)까지 간 뒤 세로로 카드 위·아래 끝까지
+      const top = p.y, bottom = p.y + p.height;
+      const cx = p.x + 24 * k;
+      const line = (mid >= top && mid <= bottom ? [[x0, mid], [p.x, mid]] : [[x0, mid], [cx, mid], [cx, mid < top ? top : bottom]])
+        .filter((pt, i, a) => !i || pt[0] !== a[i - 1][0] || pt[1] !== a[i - 1][1]);
+      b.connectors.push({ layerId: t.id, n: b.connectors.length + 1, line, dot: null, ty });
     }
     const left = Math.min(...b.parts.map(p => p.x)), top = Math.min(...b.parts.map(p => p.y));
     b.x = left; b.y = top;

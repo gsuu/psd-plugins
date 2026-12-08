@@ -640,7 +640,7 @@ export const insertFontInfo = (plan, fontName, docId, { selection = null } = {})
           for (let i = 0; i < c.line.length - 1; i++) parts.push(await line(`${c.n} 연결선`, c.line[i], c.line[i + 1], `${step} line${i}`));
           lineLog.push({ step, route: 'segments', segments: c.line.length - 1, error: pathState.why });
         }
-        parts.push(await dot(`${c.n} 점`, c.dot, `${step} dot`));
+        if (c.dot) parts.push(await dot(`${c.n} 점`, c.dot, `${step} dot`)); // F47: 지금 계획에는 점 없음
       }
       all.push({ name: subGroupName(b.name, b.sourceId), parts });
     }

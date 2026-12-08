@@ -457,7 +457,7 @@ async function checkInserted(c, doc, orig, plan, font, label) {
       const sec = kids.find(k => k.name === sgName(b));
       const names = sec ? snap.layers.filter(l => l.parentId === sec.id).map(l => l.name) : [];
       const count = list => list.reduce((m, n) => m.set(n, (m.get(n) || 0) + 1), new Map());
-      const want = count([...Array(b.parts.length).fill('설명'), ...Array(b.parts.length).fill('카드'), ...(b.connectors || []).map(cn => `${cn.n} 점`)]);
+      const want = count([...Array(b.parts.length).fill('설명'), ...Array(b.parts.length).fill('카드'), ...(b.connectors || []).filter(cn => cn.dot).map(cn => `${cn.n} 점`)]);
       const got = count(names.filter(n => !/ 연결선$/.test(n)));
       const lines = count(names.filter(n => / 연결선$/.test(n)));
       const linesOk = lines.size === (b.connectors || []).length && (b.connectors || []).every(cn => [1, cn.line.length - 1].includes(lines.get(`${cn.n} 연결선`)));
@@ -536,7 +536,7 @@ async function checkCards(c, doc, plan, artboard) {
   addCheck(c, '카드: 카드 수 = 설명 수 = parts', parts > 0 && cards.length === parts && notes.length === parts, { parts, cards: cards.length, notes: notes.length });
   addCheck(c, '카드: 설명마다 자기 카드 안 (카드 하나에 설명 하나)', notes.length > 0 && notes.every(n => cards.filter(k => insideBox(n, k)).length === 1) && cards.every(k => notes.filter(n => insideBox(n, k)).length === 1), { cards: cards.slice(0, 6), notes: notes.slice(0, 6) });
   const want = artboard ? 0 : parts;
-  addCheck(c, `카드: 연결선 = ${artboard ? '0 (대지 문서)' : 'parts (설명마다 하나)'}`, conns === want && snap.layers.filter(l => ids.has(l.id) && / 점$/.test(l.name)).length === want, { parts, artboard, connectors: conns });
+  addCheck(c, `카드: 연결선 = ${artboard ? '0 (대지 문서)' : 'parts (설명마다 하나)'}`, conns === want && snap.layers.filter(l => ids.has(l.id) && / 점$/.test(l.name)).length === 0, { parts, artboard, connectors: conns });
   // 연결선 (F39): 연결선마다 기록 하나(한 레이어 'path' 또는 구간마다 'segments'), 구간마다면 점선 기록도 있어야 함
   c.lineRoutes = lineLog.slice(0, 40);
   if (want) addCheck(c, '카드: 연결선 기록 = 연결선 수', lineLog.length === want, { want, log: lineLog.length, routes: [...new Set(lineLog.map(x => x.route))] });
