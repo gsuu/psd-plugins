@@ -1,6 +1,6 @@
 import { describe, it, expect } from 'vitest';
 import { layerProps } from '../css-note/layercss.js';
-import { lineCategory, formatStyle, weightOf, sectionsOf, sectionsOfSelection, subGroupName, subGroupId, planFontInfo, GROUP_RE, groupName, originalSize, isInfoGroup, designRightOf, occupiedOf, CARD_TEXT_COLOR } from '../css-note/fontinfo.js';
+import { WEIGHT_ROWS, DEFAULT_WEIGHTS, cleanWeights, setWeight, lineCategory, formatStyle, weightOf, sectionsOf, sectionsOfSelection, subGroupName, subGroupId, planFontInfo, GROUP_RE, groupName, originalSize, isInfoGroup, designRightOf, occupiedOf, CARD_TEXT_COLOR } from '../css-note/fontinfo.js';
 
 const raw = (o = {}) => ({ fontName: 'Pretendard-Bold', family: 'Pretendard', style: 'Bold', sizePx: 16, leadingPx: 24, autoLeadingPct: 120, tracking: -31.25, color: { r: 17, g: 17, b: 17 }, ...o });
 const B = (l, t, r, b) => ({ left: l, top: t, right: r, bottom: b });
@@ -677,5 +677,37 @@ describe('정보 종류 거르기 (F52)', () => {
     expect(ids(sel({ font: true, box: true, detail: false }))).toEqual([10]);
     const direct = planFontInfo(sectionsOfSelection(tree, [11]), { ...base, include: { font: true, box: true, detail: false } });
     expect(direct.blocks[0].parts[0].lines).toEqual(['width: 300px;', 'height: 100px;']);
+  });
+});
+
+// F54: 굵기 이름 → 숫자 매핑 (패널 "굵기 설정"에서 바꿈)
+describe('굵기 매핑 (F54)', () => {
+  it('기본 표 아홉 줄, 별칭은 대표 줄로', () => {
+    expect(WEIGHT_ROWS.map(r => [r.label, DEFAULT_WEIGHTS[r.key]])).toEqual([['Thin', 100], ['ExtraLight', 200], ['Light', 300], ['Regular', 400], ['Medium', 500], ['SemiBold', 600], ['Bold', 700], ['ExtraBold', 800], ['Black', 900]]);
+    const w = { ...DEFAULT_WEIGHTS, semibold: 500, regular: 300, extrabold: 850 };
+    expect(['Semi Bold', 'DemiBold', 'SemiBold Italic', 'Book', 'Normal', '', 'Heavy', 'UltraBold', 'Ultra-Light'].map(s => weightOf(s, w))).toEqual([500, 500, 500, 300, 300, 300, 850, 850, 200]);
+    expect(weightOf('Condensed', w)).toBeNull();
+    expect(weightOf('Bold', null)).toBe(700);
+  });
+  it('formatStyle·planFontInfo가 매핑을 씀, 표에 없는 이름은 그대로', () => {
+    const weights = { ...DEFAULT_WEIGHTS, semibold: 500 };
+    expect(formatStyle(raw({ style: 'SemiBold' }), 1, { weights }).lines[1]).toBe('font-weight: 500; /* semibold */');
+    expect(formatStyle(raw({ style: 'Condensed' }), 1, { weights }).lines[1]).toBe('font-weight: condensed;');
+    const p = planFontInfo(sectionsOf([T(1, B(0, 0, 50, 20), [raw({ style: 'SemiBold' })])]), { canvasW: 1700, canvasH: 3000, contentRight: 1500, designRight: 750, occupied: [], scale: 1, weights });
+    expect(p.blocks[0].parts[0].lines[1]).toBe('font-weight: 500; /* semibold */');
+  });
+  it('같은 숫자가 돼도 주석(스타일 이름)이 달라 카드는 따로', () => {
+    const weights = { ...DEFAULT_WEIGHTS, semibold: 500 };
+    const p = planFontInfo(sectionsOf([G(1, 'A', [T(1, B(0, 0, 50, 20), [raw({ style: 'SemiBold' })]), T(2, B(0, 40, 50, 60), [raw({ style: 'Medium' })])])]),
+      { canvasW: 1700, canvasH: 3000, contentRight: 1500, designRight: 750, occupied: [], scale: 1, weights });
+    expect(p.blocks[0].parts.map(q => q.lines[1])).toEqual(['font-weight: 500; /* semibold */', 'font-weight: 500; /* medium */']);
+  });
+  it('cleanWeights: 1~1000 정수만, 아니면 기본값 / setWeight: 잘못된 값은 전 값 그대로', () => {
+    expect(cleanWeights({ bold: 650, thin: 0, light: 'x', medium: 500.5, black: 1001, semibold: '550', nope: 1 })).toEqual({ ...DEFAULT_WEIGHTS, bold: 650, semibold: 550 });
+    expect(cleanWeights(null)).toEqual(DEFAULT_WEIGHTS);
+    const w = { ...DEFAULT_WEIGHTS, bold: 650 };
+    expect(setWeight(w, 'bold', '750')).toEqual({ ...w, bold: 750 });
+    for (const bad of ['', 'abc', '0', '1001', '7.5', '-100']) expect(setWeight(w, 'bold', bad)).toEqual(w);
+    expect(setWeight(w, 'nope', '500')).toEqual(w);
   });
 });

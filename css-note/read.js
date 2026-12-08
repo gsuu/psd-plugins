@@ -203,13 +203,13 @@ async function hasArtboardOf(groups) {
 export const defaultScale = r => (isMobilePsd(r.name, r.width) ? 2 : 1);
 
 // 카드 형식만 (2026-12-08). 선택한 레이어만 (F42): 선택마다 구역, 이미 있는 카드는 피함 (다시 넣는 레이어의 카드는 바뀌니 빼고)
-// include (F52): 패널에서 켠 정보 { font, box, detail } — 없으면 전부
-export function planOf(r, scale, include = null) {
+// include (F52): 패널에서 켠 정보 { font, box, detail } — 없으면 전부. weights (F54): 굵기 표 — 없으면 기본
+export function planOf(r, scale, include = null, weights = null) {
   const sections = sectionsOfSelection(r.selTree || r.tree, r.selectedIds || []);
   const again = new Set(sections.map(s => s.sourceId));
   const taken = (r.infoSubs || []).filter(g => !again.has(g.sourceId)).flatMap(g => g.rects);
   return planFontInfo(sections, {
     canvasW: r.width, canvasH: r.height, contentRight: r.contentRight, designWidth: r.width, scale,
-    designRight: r.designRight, occupied: r.occupied, connectors: !r.hasArtboard, taken, include,
+    designRight: r.designRight, occupied: r.occupied, connectors: !r.hasArtboard, taken, include, weights,
   });
 }

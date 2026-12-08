@@ -6,7 +6,7 @@ import { insertFontInfo, clearFontInfo, INSERT, CLEAR, describeFailure, styleTex
 import { readOriginalSize, removeOriginalSize } from './xmp.js';
 import { readDoc, planOf, defaultScale, hasFont } from './read.js';
 import { infoFont, toPx, layerKind, autoLeadingRaw } from './textkey.js';
-import { isInfoGroup, CARD_TEXT_COLOR, subGroupName, subGroupId, lineCategory } from './fontinfo.js';
+import { isInfoGroup, CARD_TEXT_COLOR, subGroupName, subGroupId, lineCategory, DEFAULT_WEIGHTS } from './fontinfo.js';
 import { isMemoGroup, SIZE_LAYER_RE, sizeLayerName } from '../shared/contract.js';
 import { diffSnapshots, firstDiffs, oursGroups, oursIds, insideOurs, sameText } from './selftest-diff.js';
 
@@ -809,6 +809,12 @@ async function runCase(spec, report, save) {
       addCheck(c, '표준 css만 (벤더 접두어 없음, F49)', !/-webkit-|-moz-|-ms-/.test(all), null);
       addCheck(c, '카드 글자 전부 소문자', all === all.toLowerCase(), null);
       addCheck(c, '레이어 카드 4 · 글자 스타일 1', plan.layerCount === 4 && plan.styleCount === 1, { layerCount: plan.layerCount, styleCount: plan.styleCount });
+    }
+    if (spec.case === 'a-plain') { // F54 굵기 표 (계획만, 넣지 않음): Bold → 650이면 'font-weight: 700;'만 650으로 바뀜
+      const custom = planOf(read, scale, null, { ...DEFAULT_WEIGHTS, bold: 650 });
+      const txt = custom.blocks.map(b => b.text).join('\n');
+      const want = all.replaceAll('font-weight: 700;', 'font-weight: 650;');
+      addCheck(c, '굵기 표 Bold → 650 (F54, 계획만)', txt === want && (all.includes('font-weight: 700;') ? txt.includes('font-weight: 650; /* bold */') : true), { had700: all.includes('font-weight: 700;'), sample: txt.slice(0, 300) });
     }
     if (spec.case === 'q-font-only') { // F52: 폰트만 → box·detail 줄 없음
       const lines = plan.blocks.flatMap(b => b.parts.flatMap(p => p.lines));

@@ -2,6 +2,7 @@
 import { readDoc, planOf, defaultScale, hasFont } from './read.js';
 import { insertFontInfo, clearFontInfo, FAIL, ARTBOARD_FAIL, describeFailure, lastFailure } from './draw.js';
 import { infoFont } from './textkey.js';
+import { WEIGHT_ROWS, DEFAULT_WEIGHTS, cleanWeights, setWeight } from './fontinfo.js';
 
 const { entrypoints } = require('uxp');
 const { app, action } = require('photoshop');
@@ -31,6 +32,14 @@ function loadInclude() {
 let include = loadInclude();
 const anyOn = () => include.font || include.box || include.detail;
 
+// 굵기 표 (F54): 스타일 이름 → font-weight 숫자. localStorage에 기억, 바꾸면 계획만 다시 (문서는 안 읽음)
+const W_KEY = 'css-note.weights';
+function loadWeights() {
+  try { return cleanWeights(JSON.parse(localStorage.getItem(W_KEY) || 'null')); } catch (e) { console.error(e); return { ...DEFAULT_WEIGHTS }; }
+}
+let weights = loadWeights();
+const saveWeights = () => { try { localStorage.setItem(W_KEY, JSON.stringify(weights)); } catch (e) { console.error(e); } };
+
 const $ = id => document.getElementById(id);
 const show = (id, on) => { $(id).style.display = on ? '' : 'none'; };
 // 넣기 버튼: 보이되 선택이 없으면 누를 수 없게
@@ -57,7 +66,7 @@ function replan() {
   const s = scaleFor(cur.read);
   cur.scale = s;
   setRadio('scale', s);
-  cur.plan = planOf(cur.read, s, include);
+  cur.plan = planOf(cur.read, s, include, weights);
   show('clear', cur.read.hasInfo);
   const n = (cur.read.selectedIds || []).length;
   show('insert', true);
@@ -143,6 +152,22 @@ for (const [k, id] of Object.entries(INC_IDS)) {
     if (cur) replan(); else idle();
   });
 }
+// 굵기 설정 (F54): [굵기 설정]으로 표 열고 닫기, 숫자 칸(1~1000 정수, 잘못 넣으면 전 값으로), [기본값으로]
+const weightFields = new Map(); // key → sp-textfield
+function fillWeights() { for (const [k, f] of weightFields) f.value = String(weights[k]); }
+function onWeightsChanged() { saveWeights(); fillWeights(); if (cur) replan(); }
+for (const r of WEIGHT_ROWS) {
+  const row = document.createElement('div'); row.className = 'wrow';
+  const label = document.createElement('span'); label.textContent = r.label;
+  const field = document.createElement('sp-textfield'); field.setAttribute('type', 'number');
+  field.addEventListener('change', () => { weights = setWeight(weights, r.key, field.value); onWeightsChanged(); });
+  row.appendChild(label); row.appendChild(field);
+  $('weight-rows').appendChild(row);
+  weightFields.set(r.key, field);
+}
+fillWeights();
+$('weights-toggle').addEventListener('click', () => { const box = $('weights'); box.style.display = box.style.display === 'none' ? '' : 'none'; });
+$('weights-reset').addEventListener('click', () => { weights = { ...DEFAULT_WEIGHTS }; onWeightsChanged(); });
 $('insert').addEventListener('click', insert);
 $('clear').addEventListener('click', clear);
 $('reload').addEventListener('click', () => { refresh(); });

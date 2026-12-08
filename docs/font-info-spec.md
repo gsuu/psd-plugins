@@ -209,3 +209,11 @@ TDD: 숫자 형식, 자동 행간, 자간 계산(2배), 색 대문자, 같은 �
 
 ## 변경 (2026-12-08 글자 획 빼기)
 - F53 (지수: "글자테두리는 패스"): 글자 레이어의 레이어 스타일 획은 아무 줄도 안 씀 (F49의 `/* 글자 테두리 … */` 주석 없앰). 도형·이미지의 획(border, F37)은 그대로
+
+## 변경 (2026-12-08 굵기 설정)
+- F54 (지수: 사이트마다 font-weight 숫자가 달라 "굵기 이름 → 숫자 매핑"): 패널 [굵기 설정]을 누르면 표가 열림
+- 표 아홉 줄: Thin 100, ExtraLight 200, Light 300, Regular 400, Medium 500, SemiBold 600, Bold 700, ExtraBold 800, Black 900. 별칭은 대표 줄로 (UltraLight → ExtraLight, Normal·Book·빈 이름 → Regular, DemiBold·Semi Bold → SemiBold, UltraBold·Heavy → ExtraBold). Italic·Oblique는 떼고 봄. 한글 굵기 이름은 지금 없음
+- 숫자 칸은 1~1000 정수만, 잘못 넣으면 전 값으로. [기본값으로]는 기본 표로. localStorage `css-note.weights`
+- 순수 함수: `formatStyle`/`planFontInfo`/`planOf` 옵션 `weights`, `weightOf(style, weights)`, `cleanWeights`, `setWeight`. 표에 없는 이름은 예전처럼 `font-weight: {이름};`
+- 바꾸면 계획만 다시 (문서는 안 읽음). 같은 숫자가 돼도 주석의 스타일 이름이 달라 카드는 따로
+- 자체 검사: a-plain에서 계획만 Bold → 650으로 다시 만들어 'font-weight: 700;'만 650으로 바뀌는지

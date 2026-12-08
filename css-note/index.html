@@ -7,6 +7,10 @@
   .opt { margin-bottom: 6px; }
   .row { display: flex; flex-wrap: wrap; margin-top: 4px; margin-bottom: 8px; }
   .row sp-button { margin: 0 6px 6px 0; }
+  #weights { margin-bottom: 8px; }
+  .wrow { display: flex; align-items: center; margin-bottom: 4px; }
+  .wrow span { width: 90px; }
+  .wrow sp-textfield { width: 72px; }
 </style>
 </head>
 <body>
@@ -21,6 +25,11 @@
     <sp-checkbox id="inc-font" checked>폰트 정보</sp-checkbox>
     <sp-checkbox id="inc-box" checked>박스 정보</sp-checkbox>
     <sp-checkbox id="inc-detail" checked>세부 정보</sp-checkbox>
+  </div>
+  <div class="row"><sp-button id="weights-toggle" variant="secondary" quiet>굵기 설정</sp-button></div>
+  <div id="weights" style="display: none">
+    <div id="weight-rows"></div>
+    <sp-button id="weights-reset" variant="secondary">기본값으로</sp-button>
   </div>
   <div class="row">
     <sp-button id="insert">폰트 정보 넣기</sp-button>

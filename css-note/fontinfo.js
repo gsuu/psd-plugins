@@ -28,12 +28,39 @@ export function fontParts(raw) {
   return { ok, split, family: ok ? raw.family : split ? split[1] : raw.fontName || '', styleName: ok ? raw.style : split ? split[2] : raw.fontName || '' };
 }
 
-const WEIGHTS = { thin: 100, extralight: 200, ultralight: 200, light: 300, regular: 400, normal: 400, book: 400, medium: 500, semibold: 600, demibold: 600, bold: 700, extrabold: 800, ultrabold: 800, heavy: 800, black: 900 };
-// 스타일 이름 → 굵기 숫자 (Italic·Oblique는 떼고 봄). 모르면 null
-export function weightOf(style) {
+// 굵기 표 (F54 "굵기 이름 → 숫자 매핑"): 대표 줄 아홉 + 별칭(공백·'-' 없앤 소문자). 숫자는 패널 "굵기 설정"에서 바꿈
+export const WEIGHT_ROWS = [
+  { key: 'thin', label: 'Thin', aliases: ['thin'] },
+  { key: 'extralight', label: 'ExtraLight', aliases: ['extralight', 'ultralight'] },
+  { key: 'light', label: 'Light', aliases: ['light'] },
+  { key: 'regular', label: 'Regular', aliases: ['regular', 'normal', 'book', ''] },
+  { key: 'medium', label: 'Medium', aliases: ['medium'] },
+  { key: 'semibold', label: 'SemiBold', aliases: ['semibold', 'demibold'] },
+  { key: 'bold', label: 'Bold', aliases: ['bold'] },
+  { key: 'extrabold', label: 'ExtraBold', aliases: ['extrabold', 'ultrabold', 'heavy'] },
+  { key: 'black', label: 'Black', aliases: ['black'] },
+];
+export const DEFAULT_WEIGHTS = Object.freeze({ thin: 100, extralight: 200, light: 300, regular: 400, medium: 500, semibold: 600, bold: 700, extrabold: 800, black: 900 });
+const ROW_OF = new Map(WEIGHT_ROWS.flatMap(r => r.aliases.map(a => [a, r.key])));
+const okWeight = v => { const n = typeof v === 'string' && /^\d+$/.test(v.trim()) ? +v : v; return Number.isInteger(n) && n >= 1 && n <= 1000 ? n : null; };
+// 저장된 값 → 표 전체 (1~1000 정수만, 아니면 기본값)
+export function cleanWeights(w) {
+  const out = { ...DEFAULT_WEIGHTS };
+  if (w && typeof w === 'object') for (const k of Object.keys(out)) { const n = okWeight(w[k]); if (n != null) out[k] = n; }
+  return out;
+}
+// 한 줄 바꾸기: 잘못된 값(빈칸·소수·범위 밖·모르는 줄)이면 전 표 그대로
+export function setWeight(w, key, input) {
+  const n = okWeight(typeof input === 'number' ? input : String(input ?? ''));
+  if (n == null || !(key in DEFAULT_WEIGHTS)) return w;
+  return { ...w, [key]: n };
+}
+// 스타일 이름 → 굵기 숫자 (Italic·Oblique는 떼고 봄). 표에 없으면 null. weights = 굵기 표 (없으면 기본)
+export function weightOf(style, weights = null) {
   const k = String(style || '').toLowerCase().replace(/[\s-]+/g, '').replace(/(italic|oblique)$/, '');
-  if (k === '') return 400;
-  return WEIGHTS[k] ?? null;
+  const row = ROW_OF.get(k);
+  if (!row) return null;
+  return okWeight(weights?.[row]) ?? DEFAULT_WEIGHTS[row];
 }
 
 // raw 스타일 → 카드 글자 = 퍼블리셔가 그대로 복사하는 CSS (F32). 2배 시안(scale 2)은 절반 값
@@ -44,11 +71,11 @@ export function weightOf(style) {
 //   color: #RRGGBB;                        (F38, 색을 못 읽으면 줄을 안 씀. 색이 다르면 다른 카드)
 //   그다음 레이어 속성 (F48, layercss.textLines): text-align / text-shadow / opacity (글자 획은 안 씀, F53)
 //   layer = 그 글자 레이어의 속성(layerProps), raw.align = 문단 정렬
-export function formatStyle(raw, scale = 1, { withFamily = false, layer = null } = {}) {
+export function formatStyle(raw, scale = 1, { withFamily = false, layer = null, weights = null } = {}) {
   const sc = scale || 1;
   const size = raw.sizePx / sc;
   const { ok, split, family, styleName } = fontParts(raw);
-  const w = ok || split ? weightOf(styleName) : null;
+  const w = ok || split ? weightOf(styleName, weights) : null;
   const name = withFamily ? `${family} ${styleName}` : styleName;
   const auto = raw.leadingPx == null;
   const ratio = auto ? (raw.autoLeadingPct ?? 120) / 100 : raw.leadingPx / raw.sizePx;
@@ -246,7 +273,7 @@ const textWidth = (line, size) => [...line].reduce((w, ch) => w + (ch.charCodeAt
 // 블록의 x·y·폭·높이는 카드를 합친 상자, lines·text·roles는 카드 글자를 빈 줄로 이은 것
 // 연결선: 카드마다 꼭 하나(가까워도) — 그 카드 첫 글자 → 카드 왼쪽 끝, 첫 내용 줄 높이. 대지 문서(connectors: false)는 없음
 // taken: 이미 있는 우리 카드 상자들 (F42 쌓아 가기) — 늘 피함 (메모 글자처럼 겹쳐도 되는 것 아님)
-function planCards(sections, { include = null, canvasW, canvasH, contentRight, designRight = null, occupied = [], taken: before = [], designWidth, scale = 1, connectors: drawConnectors = true }) {
+function planCards(sections, { include = null, weights = null, canvasW, canvasH, contentRight, designRight = null, occupied = [], taken: before = [], designWidth, scale = 1, connectors: drawConnectors = true }) {
   const right = Math.min(designRight ?? contentRight ?? canvasW, canvasW);
   const size = Math.round(14 * Math.max(1, (designRight ?? designWidth ?? canvasW) / 1000)) * scale; // 글자 크기는 시안 폭 기준
   const lineHeight = size * 1.5;
@@ -307,7 +334,7 @@ function planCards(sections, { include = null, canvasW, canvasH, contentRight, d
       const item = isLayerItem(t);
       // F52: 켠 종류의 줄만 남기고 나서 묶음 (거른 CSS가 같으면 한 카드). 다 걸러지면 카드 없음
       // 그룹 안 이미지(F51)는 거른 뒤에도 width·height 말고 남는 줄이 있어야 카드
-      let fs = (item ? [layerCard(t, scale)] : t.styles.map(raw => formatStyle(raw, scale, { withFamily, layer: t.props }))).map(f => filterCard(f, include)).filter(Boolean);
+      let fs = (item ? [layerCard(t, scale)] : t.styles.map(raw => formatStyle(raw, scale, { withFamily, layer: t.props, weights }))).map(f => filterCard(f, include)).filter(Boolean);
       if (item && t.grouped && t.css?.kind === 'pixel') fs = fs.filter(f => f.lines.some(l => !isSize(l)));
       for (const f of fs) {
         if (!groups.has(f.key)) groups.set(f.key, { f, texts: [] });
