@@ -737,7 +737,7 @@ async function selectionCase(c, doc, orig) {
   equalCheck(c, '선택 지우기 실행 취소 한 번 → 그 전과 같음', snap2, await snapshot(doc));
   // 5d) 우리 그룹 안 카드 레이어(상단 하위 그룹 안)를 직접 선택 → 그 하위 그룹만
   const snapD = await snapshot(doc);
-  const inTop = snapD.layers.find(l => l.parentId === topSub?.id);
+  const inTop = topSub ? snapD.layers.find(l => l.parentId === topSub.id) : null;
   if (inTop) {
     await selectIds([inTop.id]);
     await ensureActive(doc);
@@ -745,7 +745,10 @@ async function selectionCase(c, doc, orig) {
     const s6 = await subs();
     addCheck(c, '선택 지우기: 카드 직접 선택 → 그 하위 그룹만', k.removed === 1 && s6.length === 1 && s6[0].id === goodsSub?.id, { k, s6 });
     await ensureActive(doc);
+    addCheck(c, '카드 직접 선택 지우기: 선택 없음으로 (원본 레이어 자동 선택 없음)', activeIds(doc).length === 0, { after: activeIds(doc) });
+    await ensureActive(doc);
     u5 = await undoOnce(doc);
+    addCheck(c, '카드 직접 선택 지우기: 실행 취소 대상', u5.undone === CLEAR_SEL, u5);
     equalCheck(c, '카드 직접 선택 지우기 실행 취소 → 그 전과 같음', snap2, await snapshot(doc));
   } else addCheck(c, '선택 지우기: 상단 하위 그룹 안 레이어 찾기', false, { topSub });
   // 5e) 원본 문서에 없는 글자(메모)만 선택 → 지울 것 없음
@@ -759,9 +762,12 @@ async function selectionCase(c, doc, orig) {
   k = await clearSelected();
   addCheck(c, '선택 지우기: 둘 다 → all, 2개', k.removed === 2 && k.all === true, { k });
   equalCheck(c, '선택 지우기로 다 지움 → 원래와 같음 (선택 빼고)', orig, await snapshot(doc));
+  addCheck(c, '선택 지우기로 다 지움: 사용자 선택 그대로', sameSet(activeIds(doc), [ids.goods, ids.top]), { after: activeIds(doc) });
   // 5g) 실행 취소 → 두 카드, 6) 전체 지우기 → 원래
   await ensureActive(doc);
-  await undoOnce(doc);
+  u5 = await undoOnce(doc);
+  addCheck(c, '다 지움 실행 취소 대상이 선택 정보 지우기', u5.undone === CLEAR_SEL, u5);
+  equalCheck(c, '다 지움 실행 취소 → 두 카드 상태', snap2, await snapshot(doc));
   const cleared = await clearFontInfo();
   addCheck(c, '지우기 반환값 true', cleared === true, { actual: cleared });
   equalCheck(c, '지우기 → 원래와 같음', orig, await snapshot(doc));
