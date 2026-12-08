@@ -11,8 +11,8 @@ const rgb = c => ({ _obj: 'RGBColor', red: c.r, grain: c.g, blue: c.b });
 const safeName = l => { try { return l.name; } catch { return '?'; } };
 const safeKind = l => { try { return l.kind; } catch { return null; } };
 const solid = c => { const s = new app.SolidColor(); s.rgb.red = c.r; s.rgb.green = c.g; s.rgb.blue = c.b; return s; };
-export const INSERT = '폰트 정보 넣기';
-export const CLEAR = '폰트 정보 지우기';
+export const INSERT = '정보 넣기';
+export const CLEAR = '정보 지우기';
 export const FAIL = '폰트 정보를 넣지 못해 원래대로 되돌렸어요';
 export const ARTBOARD_FAIL = '대지가 있는 문서는 아직 폰트 정보를 넣을 수 없어요';
 
@@ -218,7 +218,7 @@ const modal = (name, fn, docId = null) => {
   }, { commandName: name });
 };
 
-export const clearFontInfo = () => { sizeLog.length = 0; const t0 = Date.now(); return modal(CLEAR, clearOld).then(r => { lastTiming.clearMs = Date.now() - t0; console.log(`폰트 정보 지우기: ${lastTiming.clearMs}ms`); return r; }); };
+export const clearFontInfo = () => { sizeLog.length = 0; const t0 = Date.now(); return modal(CLEAR, clearOld).then(r => { lastTiming.clearMs = Date.now() - t0; console.log(`정보 지우기: ${lastTiming.clearMs}ms`); return r; }); };
 
 // 글자 레이어의 첫 구간 스타일 (단위 그대로)
 async function textStyleOf(doc, id) {
@@ -662,7 +662,7 @@ export const insertFontInfo = (plan, fontName, docId, { selection = null } = {})
     mark('done');
     lastTiming.insertMs = Date.now() - t0;
     lastTiming.layers = made.size;
-    console.log(`폰트 정보 넣기: ${lastTiming.insertMs}ms, 레이어 ${made.size}개`);
+    console.log(`정보 넣기: ${lastTiming.insertMs}ms, 레이어 ${made.size}개`);
     return plan.blocks.length;
   }, docId);
 };

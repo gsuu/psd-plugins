@@ -14,9 +14,9 @@ const NO_SEL = 'PSD에서 레이어를 먼저 선택해 주세요'; // 선택한
 // 글자가 아닌 레이어 카드 수 (F48: 도형·이미지·테두리): 있을 때만
 const boxes = p => (p.layerCount > 0 ? ` · 레이어 ${p.layerCount}개` : '');
 const READ_FAIL = '글자 정보를 읽지 못했어요';
-const CLEARED = '폰트 정보를 지우고 캔버스를 원래 크기로 돌려놨어요';
-const NOTHING = '지울 폰트 정보가 없어요';
-const HINT = '레이어를 선택하고 [폰트 정보 넣기]를 눌러 주세요'; // 가볍게 (F47): 레이어를 클릭할 때마다 읽지 않음
+const CLEARED = '정보를 지우고 캔버스를 원래 크기로 돌려놨어요';
+const NOTHING = '지울 정보가 없어요';
+const HINT = '레이어를 선택하고 [정보 넣기]를 눌러 주세요'; // 가볍게 (F47): 레이어를 클릭할 때마다 읽지 않음
 const NONE_ON = '넣을 정보를 하나 이상 켜 주세요'; // F52: 체크가 모두 꺼졌을 때
 
 // 넣을 정보 (F52): 폰트 정보(font) / 박스 정보(box) / 세부 정보(detail). 기본 모두 켬, localStorage에 기억
@@ -117,7 +117,7 @@ const insert = once(async () => {
   const { plan } = r;
   try {
     await insertFontInfo(plan, infoFont(os.platform(), hasFont, true), r.read.docId, { selection: r.read.selectedIds });
-    const text = `폰트 정보를 넣었어요 · 선택한 레이어 ${plan.sectionCount}개, 글자 스타일 ${plan.styleCount}개${boxes(plan)}`;
+    const text = `정보를 넣었어요 · 선택한 레이어 ${plan.sectionCount}개, 글자 스타일 ${plan.styleCount}개${boxes(plan)}`;
     idle(text); // 넣은 뒤 다시 읽지 않음 (F47)
   } catch (e) {
     console.error(FAIL, describeFailure(e)); // 원인은 콘솔에만, 화면에는 FAIL 문구만
@@ -134,7 +134,15 @@ const clear = once(async () => {
   } catch (e) { console.error(e); idle(); }
 });
 
-const onScale = () => { if (quiet) return; const v = +getRadio('scale'); if (!cur || !v || v === cur.scale) return; chosen = { docId: cur.read.docId, scale: v }; replan(); };
+// 배율: 읽기 전에도 바꿀 수 있게 지금 문서 id로 기억 (넣기 때 다시 읽어도 유지)
+const onScale = () => {
+  if (quiet) return;
+  const v = +getRadio('scale');
+  const doc = app.documents.length ? app.activeDocument : null;
+  if (!v || !doc) return;
+  chosen = { docId: doc.id, scale: v };
+  if (cur && cur.read.docId === doc.id && v !== cur.scale) replan();
+};
 // UXP 라디오 change가 그룹·라디오 어느 쪽에서 오는지 버전마다 달라 둘 다 받음 (같은 값이면 무시)
 for (const [id, fn] of [['scale', onScale]]) {
   $(id).addEventListener('change', fn);

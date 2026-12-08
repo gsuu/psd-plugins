@@ -649,7 +649,7 @@ async function legacyCase(c, doc, orig) {
   addCheck(c, '예전 이름: XMP 그대로', (await readXmp(doc)) === xmpBefore, null);
   await ensureActive(doc);
   const u = await undoOnce(doc);
-  addCheck(c, '예전 이름: 실행 취소 대상이 폰트 정보 지우기', u.undone === CLEAR, u);
+  addCheck(c, '예전 이름: 실행 취소 대상이 정보 지우기', u.undone === CLEAR, u);
   equalCheck(c, '예전 이름: 실행 취소 한 번 → 원래와 같음', orig, await snapshot(doc));
 }
 
@@ -712,7 +712,7 @@ async function selectionCase(c, doc, orig) {
   // 4) 실행 취소 한 번 → 상단까지 넣은 상태
   await ensureActive(doc);
   const u = await undoOnce(doc);
-  addCheck(c, '실행 취소 대상이 폰트 정보 넣기', u.undone === INSERT, u);
+  addCheck(c, '실행 취소 대상이 정보 넣기', u.undone === INSERT, u);
   equalCheck(c, '다시 넣기 실행 취소 한 번 → 그 전과 같음', snap2, await snapshot(doc));
   // 5) 지우기 → 원래
   const cleared = await clearFontInfo();
@@ -857,7 +857,7 @@ async function runCase(spec, report, save) {
     if (done) await step(c, '실행 취소 한 번', async () => {
       await ensureActive(doc);
       const u = await undoOnce(doc);
-      addCheck(c, '실행 취소 대상이 폰트 정보 넣기', u.undone === INSERT, u);
+      addCheck(c, '실행 취소 대상이 정보 넣기', u.undone === INSERT, u);
       equalCheck(c, '실행 취소 한 번 → 원래와 같음', orig, await snapshot(doc));
       // XMP가 실행 취소에 같이 돌아가는지 기록. 안 돌아가도 그룹이 없으니 읽을 때 무시 → 원래 크기는 지금 캔버스
       const left = readOriginalSize(await readXmp(doc));
