@@ -6,7 +6,7 @@ import { insertFontInfo, clearFontInfo, INSERT, CLEAR, describeFailure, styleTex
 import { readOriginalSize, removeOriginalSize } from './xmp.js';
 import { readDoc, planOf, defaultScale, hasFont } from './read.js';
 import { infoFont, toPx, layerKind, autoLeadingRaw } from './textkey.js';
-import { isInfoGroup, CARD_TEXT_COLOR, subGroupName, subGroupId } from './fontinfo.js';
+import { isInfoGroup, CARD_TEXT_COLOR, subGroupName, subGroupId, lineCategory } from './fontinfo.js';
 import { isMemoGroup, SIZE_LAYER_RE, sizeLayerName } from '../shared/contract.js';
 import { diffSnapshots, firstDiffs, oursGroups, oursIds, insideOurs, sameText } from './selftest-diff.js';
 
@@ -355,6 +355,9 @@ const CASES = [
       info.ids = { a: a.id, b: b.id, c: c.id, d: d.id, e: e.id };
       info.probe = await probeLayerCss(doc, [a, b, c, d, e]);
     } },
+  // 넣을 정보 (F52): p-layer-css와 같은 문서, 폰트 정보만 켬 → 글자 카드 하나(font 줄만), 도형·이미지 카드 없음, 그림자·획 주석·opacity 없음
+  { case: 'q-font-only', doc: {}, include: { font: true, box: false, detail: false }, expect: ['font-size: 16px;', 'color: #333333;\ntext-align: center;'],
+    select: (doc, info) => Object.values(info.ids || {}), make: (doc, info) => CASES.find(x => x.case === 'p-layer-css').make(doc, info) },
   // 선택한 레이어만·쌓아 가기 (F42): 선택 없음 → 아무것도 안 함, 상품 → 하위 그룹 1, 상단 → 2 (상품 그대로), 상품 다시 → 2 (상품만 새로),
   // 실행 취소 한 번 → 그 전, 지우기 → 원래
   { case: 'm-selection', doc: {}, select: () => [], selection: (c, doc, orig) => selectionCase(c, doc, orig), make: async (doc, info) => {
@@ -753,7 +756,7 @@ async function runCase(spec, report, save) {
     c.timing = { read: read.timing }; // F39: 읽기·넣기·지우기 시간 (ms)
     const scale = defaultScale(read);
     const format = 'card';
-    const plan = planOf(read, scale);
+    const plan = planOf(read, scale, spec.include || null); // F52: 케이스가 정한 정보만 (없으면 전부)
     const font = infoFont(os.platform(), hasFont, true);
     const texts = [];
     const walk = list => list.forEach(l => { if (l.kind === 'text') texts.push({ name: l.name, styles: l.styles || null }); if (l.children) walk(l.children); });
@@ -807,6 +810,17 @@ async function runCase(spec, report, save) {
       addCheck(c, '카드 글자 전부 소문자', all === all.toLowerCase(), null);
       addCheck(c, '레이어 카드 4 · 글자 스타일 1', plan.layerCount === 4 && plan.styleCount === 1, { layerCount: plan.layerCount, styleCount: plan.styleCount });
     }
+    if (spec.case === 'q-font-only') { // F52: 폰트만 → box·detail 줄 없음
+      const lines = plan.blocks.flatMap(b => b.parts.flatMap(p => p.lines));
+      const bad = lines.filter(l => lineCategory(l) !== 'font');
+      const ids = c.fixtureInfo.ids || {};
+      const cards = plan.blocks.flatMap(b => b.parts);
+      c.read.fontOnly = cards.map(p => ({ ids: p.layerIds, text: p.text }));
+      addCheck(c, '폰트만: box·detail 줄 없음', bad.length === 0, { bad });
+      addCheck(c, '폰트만: 카드는 글자 하나 (도형·이미지 카드·연결선 없음)', cards.length === 1 && cards[0].layerIds.length === 1 && cards[0].layerIds[0] === ids.d
+        && plan.blocks.flatMap(b => b.connectors).length === 1 && plan.layerCount === 0, { cards: c.read.fontOnly, layerCount: plan.layerCount });
+      addCheck(c, '폰트만: 글자 카드 끝이 color · text-align', !!cards[0] && cards[0].text.startsWith('font-size: 16px;') && cards[0].text.endsWith('color: #333333;\ntext-align: center;'), { card: cards[0]?.text ?? null });
+    }
     if (spec.case === 'i-multi-style') { // 한 레이어 두 스타일 → 그 레이어가 두 카드에 (스타일마다)
       const n = plan.blocks.flatMap(b => b.parts).filter(p => (p.layerIds || []).includes(c.fixtureInfo.multiId)).length;
       addCheck(c, '한 레이어 두 스타일 → 카드 둘에', n >= 2, { cards: n });
@@ -853,7 +867,7 @@ async function runCase(spec, report, save) {
       await insertFontInfo(plan, font, doc.id, { selection: read.selectedIds });
       const s1 = await snapshot(doc);
       // 두 번째는 패널처럼 다시 읽어서 (우리 그룹이 있는 상태에서 읽어도 같은 계획이어야 함)
-      const plan2 = planOf(await readDoc(doc), scale);
+      const plan2 = planOf(await readDoc(doc), scale, spec.include || null);
       addCheck(c, '우리 그룹이 있어도 같은 계획', JSON.stringify(plan2) === JSON.stringify(plan), { first: plan.canvas, second: plan2.canvas });
       await insertFontInfo(plan2, font, doc.id, { selection: read.selectedIds });
       c.topLevelAfterSecond = top();

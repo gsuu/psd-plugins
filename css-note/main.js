@@ -16,6 +16,20 @@ const READ_FAIL = '글자 정보를 읽지 못했어요';
 const CLEARED = '폰트 정보를 지우고 캔버스를 원래 크기로 돌려놨어요';
 const NOTHING = '지울 폰트 정보가 없어요';
 const HINT = '레이어를 선택하고 [폰트 정보 넣기]를 눌러 주세요'; // 가볍게 (F47): 레이어를 클릭할 때마다 읽지 않음
+const NONE_ON = '넣을 정보를 하나 이상 켜 주세요'; // F52: 체크가 모두 꺼졌을 때
+
+// 넣을 정보 (F52): 폰트 정보(font) / 박스 정보(box) / 세부 정보(detail). 기본 모두 켬, localStorage에 기억
+const INC_KEY = 'css-note.include';
+const INC_IDS = { font: 'inc-font', box: 'inc-box', detail: 'inc-detail' };
+function loadInclude() {
+  try {
+    const v = JSON.parse(localStorage.getItem(INC_KEY) || 'null');
+    if (v && typeof v === 'object') return { font: v.font !== false, box: v.box !== false, detail: v.detail !== false };
+  } catch (e) { console.error(e); }
+  return { font: true, box: true, detail: true };
+}
+let include = loadInclude();
+const anyOn = () => include.font || include.box || include.detail;
 
 const $ = id => document.getElementById(id);
 const show = (id, on) => { $(id).style.display = on ? '' : 'none'; };
@@ -43,11 +57,12 @@ function replan() {
   const s = scaleFor(cur.read);
   cur.scale = s;
   setRadio('scale', s);
-  cur.plan = planOf(cur.read, s);
+  cur.plan = planOf(cur.read, s, include);
   show('clear', cur.read.hasInfo);
   const n = (cur.read.selectedIds || []).length;
   show('insert', true);
-  enable('insert', n > 0 && cur.plan.blocks.length > 0);
+  enable('insert', anyOn() && n > 0 && cur.plan.blocks.length > 0);
+  if (!anyOn()) { sticky = null; setStatus(NONE_ON); return; }
   if (sticky && sticky.key === selKey(cur.read)) { setStatus(sticky.text); return; }
   sticky = null;
   setStatus(!n ? NO_SEL : cur.plan.blocks.length ? `선택한 레이어 ${n}개 · 글자 스타일 ${cur.plan.styleCount}개${boxes(cur.plan)} · ${s}배 시안으로 적어요` : NO_TEXT);
@@ -59,8 +74,8 @@ function idle(text = null) {
   if (!doc) { cur = null; show('insert', false); show('clear', false); setStatus(NO_DOC); return; }
   const r = { docId: doc.id, name: doc.name, width: Math.round(doc.width) };
   setRadio('scale', scaleFor(r));
-  show('insert', true); enable('insert', true); show('clear', true);
-  setStatus(text || HINT);
+  show('insert', true); enable('insert', anyOn()); show('clear', true);
+  setStatus(text || (anyOn() ? HINT : NONE_ON));
 }
 
 // light: 선택만 바뀐 때 — 선택한 부분만 새로 읽음 (같은 문서의 앞선 전체 읽기를 씀)
@@ -85,6 +100,7 @@ async function refresh({ light = false } = {}) {
 const once = fn => async () => { if (busy) return; busy = true; try { await fn(); } finally { busy = false; } };
 
 const insert = once(async () => {
+  if (!anyOn()) { setStatus(NONE_ON); return; } // F52: 켠 정보가 없으면 아무것도 안 함
   const r = await refresh(); // 넣기 전에는 늘 전체 읽기
   if (!r) return;
   if (!(r.read.selectedIds || []).length) { setStatus(NO_SEL); return; } // 선택 없으면 아무것도 안 함
@@ -114,6 +130,18 @@ const onScale = () => { if (quiet) return; const v = +getRadio('scale'); if (!cu
 for (const [id, fn] of [['scale', onScale]]) {
   $(id).addEventListener('change', fn);
   radios(id).forEach(x => x.addEventListener('change', fn));
+}
+// 넣을 정보 체크 (F52): 바꾸면 기억하고, 읽은 문서가 있으면 계획만 다시 (문서는 다시 읽지 않음)
+for (const [k, id] of Object.entries(INC_IDS)) {
+  const box = $(id);
+  if (!box) continue;
+  if (include[k]) box.setAttribute('checked', ''); else box.removeAttribute('checked');
+  try { box.checked = include[k]; } catch { /* 속성만으로도 됨 */ }
+  box.addEventListener('change', () => {
+    include = { ...include, [k]: !!box.checked };
+    try { localStorage.setItem(INC_KEY, JSON.stringify(include)); } catch (e) { console.error(e); }
+    if (cur) replan(); else idle();
+  });
 }
 $('insert').addEventListener('click', insert);
 $('clear').addEventListener('click', clear);

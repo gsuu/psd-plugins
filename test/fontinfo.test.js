@@ -1,6 +1,6 @@
 import { describe, it, expect } from 'vitest';
 import { layerProps } from '../css-note/layercss.js';
-import { formatStyle, weightOf, sectionsOf, sectionsOfSelection, subGroupName, subGroupId, planFontInfo, GROUP_RE, groupName, originalSize, isInfoGroup, designRightOf, occupiedOf, CARD_TEXT_COLOR } from '../css-note/fontinfo.js';
+import { lineCategory, formatStyle, weightOf, sectionsOf, sectionsOfSelection, subGroupName, subGroupId, planFontInfo, GROUP_RE, groupName, originalSize, isInfoGroup, designRightOf, occupiedOf, CARD_TEXT_COLOR } from '../css-note/fontinfo.js';
 
 const raw = (o = {}) => ({ fontName: 'Pretendard-Bold', family: 'Pretendard', style: 'Bold', sizePx: 16, leadingPx: 24, autoLeadingPct: 120, tracking: -31.25, color: { r: 17, g: 17, b: 17 }, ...o });
 const B = (l, t, r, b) => ({ left: l, top: t, right: r, bottom: b });
@@ -606,5 +606,76 @@ describe('그룹 안 이미지 카드 (F51)', () => {
     expect(ids(sectionsOfSelection(tree(), [11]))).toEqual([[11]]);
     const p = planFontInfo(sectionsOfSelection(tree(), [11]), { canvasW: 1700, canvasH: 3000, contentRight: 1500, designRight: 750, occupied: [], scale: 2 });
     expect(p.blocks[0].parts[0].lines).toEqual(['width: 150px;', 'height: 50px;']);
+  });
+});
+
+// F52: 패널에서 켠 정보만 (font / box / detail). 거르고 나서 같은 CSS끼리 카드 합침
+describe('정보 종류 거르기 (F52)', () => {
+  const px = v => ({ _unit: 'pixelsUnit', _value: v });
+  const rgb = (r, g, b) => ({ _obj: 'RGBColor', red: r, grain: g, blue: b });
+  const L = (id, bounds, extra = {}) => ({ id, name: 'l' + id, kind: 'layer', visible: true, bounds, ...extra });
+  const drop = d => ({ layerEffects: { dropShadow: { enabled: true, color: rgb(0, 0, 0), distance: px(d), blur: px(4), localLightingAngle: { _unit: 'angleUnit', _value: 90 } } } });
+  const stroke = { layerEffects: { frameFX: { enabled: true, size: px(4), color: rgb(0, 0, 0) } } };
+  const fill = { adjustment: [{ _obj: 'solidColorLayer', color: rgb(255, 0, 0) }] };
+  const shape = (d = {}) => ({ kind: 'shape', props: layerProps({ adjustment: fill, ...d }) });
+  const box = { border: null, radii: [8, 8, 8, 8] };
+  const base = { canvasW: 1700, canvasH: 3000, contentRight: 1500, designRight: 750, occupied: [], scale: 1 };
+  const plan = (tree, include) => planFontInfo(sectionsOf(tree), { ...base, include });
+  const lines = p => p.blocks.flatMap(b => b.parts.map(q => q.lines));
+  const textT = () => T(10, B(0, 0, 50, 20), [raw({ align: 'center', tracking: 0, leadingPx: null })], { props: layerProps({ effects: { layerEffects: { ...drop(4).layerEffects, ...stroke.layerEffects } }, opacity: 50 }) });
+  const shapeL = () => L(11, B(0, 100, 300, 200), { css: shape({ effects: drop(4), opacity: 50, mode: 'multiply' }), box });
+  it('lineCategory: 속성 이름으로, 주석 줄은 detail, font-weight 뒤 주석은 font', () => {
+    expect(['font-size: 1px;', 'font-weight: 700; /* bold */', 'line-height: 1.5;', 'letter-spacing: 0.1em;', 'color: #000000;', 'text-align: center;'].map(lineCategory)).toEqual(Array(6).fill('font'));
+    expect(['width: 1px;', 'height: 1px;', 'background-color: #000000;', 'background: linear-gradient(0deg, #000000 0%, #ffffff 100%);', 'border: 1px solid #000000;', 'border-radius: 2px;'].map(lineCategory)).toEqual(Array(6).fill('box'));
+    expect(['box-shadow: 0 1px 2px #000000;', 'text-shadow: 0 1px 2px #000000;', 'opacity: 0.5;', 'mix-blend-mode: multiply;', '/* 글자 테두리 2px #000000 — 표준 css 없음 */', '/* 혼합 모드 linearburn — 표준 css 없음 */'].map(lineCategory)).toEqual(Array(6).fill('detail'));
+  });
+  it('기본(include 없음·전부 켬)은 전부', () => {
+    const all = lines(plan([textT(), shapeL()]));
+    expect(lines(plan([textT(), shapeL()], { font: true, box: true, detail: true }))).toEqual(all);
+    expect(all.flat()).toEqual(expect.arrayContaining(['text-align: center;', 'opacity: 0.5;', 'width: 300px;', 'mix-blend-mode: multiply;']));
+  });
+  it('폰트만: 글자는 font-size…text-align까지, 도형은 카드 없음(연결선도 없음)', () => {
+    const p = plan([textT(), shapeL()], { font: true, box: false, detail: false });
+    expect(lines(p)).toEqual([['font-size: 16px;', 'font-weight: 700; /* bold */', 'color: #111111;', 'text-align: center;']]);
+    expect(p.blocks.flatMap(b => b.connectors).map(c => c.layerId)).toEqual([10]);
+    expect([p.styleCount, p.layerCount]).toEqual([1, 0]);
+  });
+  it('박스만: 도형은 width·height·배경·border-radius, 글자는 카드 없음', () => {
+    const p = plan([textT(), shapeL()], { font: false, box: true, detail: false });
+    expect(lines(p)).toEqual([['width: 300px;', 'height: 100px;', 'background-color: #ff0000;', 'border-radius: 8px;']]);
+    expect([p.styleCount, p.layerCount]).toEqual([0, 1]);
+  });
+  it('세부만: 그림자·opacity·혼합 모드·주석', () => {
+    expect(lines(plan([textT(), shapeL()], { font: false, box: false, detail: true }))).toEqual([
+      ['text-shadow: 0 4px 4px #000000;', '/* 글자 테두리 4px #000000 — 표준 css 없음 */', 'opacity: 0.5;'],
+      ['box-shadow: 0 4px 4px #000000;', 'opacity: 0.5;', 'mix-blend-mode: multiply;']]);
+  });
+  it('폰트+세부, 박스+세부', () => {
+    expect(lines(plan([shapeL()], { font: true, box: false, detail: true }))).toEqual([['box-shadow: 0 4px 4px #000000;', 'opacity: 0.5;', 'mix-blend-mode: multiply;']]);
+    expect(lines(plan([textT()], { font: false, box: true, detail: true }))).toEqual([['text-shadow: 0 4px 4px #000000;', '/* 글자 테두리 4px #000000 — 표준 css 없음 */', 'opacity: 0.5;']]);
+    expect(lines(plan([textT(), shapeL()], { font: true, box: true, detail: false })).flat()).not.toEqual(expect.arrayContaining(['opacity: 0.5;']));
+  });
+  it('거르고 나서 합침: 그림자만 다른 도형 둘·글자 둘은 세부를 끄면 한 카드씩', () => {
+    const tree = [G(1, 'A', [
+      T(10, B(0, 0, 50, 20), [raw()], { props: layerProps({ effects: drop(4) }) }), T(11, B(0, 40, 50, 60), [raw()], { props: layerProps({ effects: drop(8) }) }),
+      L(12, B(0, 100, 300, 200), { css: shape({ effects: drop(4) }) }), L(13, B(0, 220, 300, 320), { css: shape({ effects: drop(8) }) })])];
+    expect(plan(tree).blocks[0].parts.length).toBe(4);
+    const p = plan(tree, { font: true, box: true, detail: false });
+    expect(p.blocks[0].parts.map(q => q.layerIds)).toEqual([[10, 11], [12, 13]]);
+    expect([p.styleCount, p.layerCount]).toEqual([1, 1]);
+  });
+  it('모두 꺼지면 카드 없음, 구역 없음', () => {
+    const p = plan([textT(), shapeL()], { font: false, box: false, detail: false });
+    expect([p.blocks.length, p.sectionCount, p.styleCount, p.layerCount]).toEqual([0, 0, 0, 0]);
+  });
+  it('그룹 안 이미지(F51)는 거른 뒤에도 width·height 말고 남는 게 있어야 카드, 직접 선택한 이미지는 그대로', () => {
+    const img = { kind: 'pixel', props: layerProps({ effects: drop(4) }) };
+    const tree = [G(1, 'A', [T(10, B(0, 0, 50, 20)), L(11, B(0, 100, 300, 200), { css: img })])];
+    const ids = p => p.blocks.flatMap(b => b.parts.flatMap(q => q.layerIds));
+    const sel = include => planFontInfo(sectionsOfSelection(tree, [1]), { ...base, include });
+    expect(ids(sel())).toEqual([10, 11]);
+    expect(ids(sel({ font: true, box: true, detail: false }))).toEqual([10]);
+    const direct = planFontInfo(sectionsOfSelection(tree, [11]), { ...base, include: { font: true, box: true, detail: false } });
+    expect(direct.blocks[0].parts[0].lines).toEqual(['width: 300px;', 'height: 100px;']);
   });
 });

@@ -198,3 +198,11 @@ TDD: 숫자 형식, 자동 행간, 자간 계산(2배), 색 대문자, 같은 �
 - 자체 검사판: id `com.cttd.cssnote.selftest`, 이름 `css-note 자체 검사`. 보고서 파일 이름·위치(SELFTEST_REPORT_DIR)는 그대로
 - 빌드 결과: `release/css-note/css-note.ccx`, `release/dev/css-note-selftest.ccx`
 - 그대로 둔 것: PSD 안 그룹 이름 `# 폰트 정보`, XMP 키 `psddiff:OriginalSize`, `shared/` 약속(PSD Diff 앱이 읽음), 패널 버튼 문구(폰트 정보 넣기/지우기)
+
+## 변경 (2026-12-08 넣을 정보 체크)
+- 지수: "도구에서 디자이너가 설정하게 해줘 폰트정보 박스정보 세부정보 이런식으로" (F52)
+- 패널: 1배/2배 아래 체크 셋 "폰트 정보", "박스 정보", "세부 정보". 기본 모두 켬, localStorage(`css-note.include`)에 기억. 모두 끄면 넣기 버튼을 누를 수 없고 "넣을 정보를 하나 이상 켜 주세요"
+- 종류: 폰트 = font-size, font-weight, line-height, letter-spacing, color, text-align / 박스 = width, height, background-color, background, border, border-radius / 세부 = box-shadow, text-shadow, opacity, mix-blend-mode, 모든 주석 줄
+- 거르기는 카드 묶기 전에 (`planFontInfo` 옵션 `include`, `lineCategory`, `filterCard`): 거른 CSS가 같으면 한 카드. 줄이 다 걸러진 레이어는 카드·연결선 없음. 그룹 안 이미지(F51)는 거른 뒤에도 width·height 말고 남는 줄이 있어야 카드
+- 상태 문구의 개수는 거른 계획 기준
+- 자체 검사: q-font-only (p-layer-css 문서, 폰트만) — box·detail 줄 없음, 글자 카드 하나

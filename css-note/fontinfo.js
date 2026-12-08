@@ -82,6 +82,27 @@ const isBox = l => l.kind !== 'text' && l.kind !== 'group' && !!(l.box || l.css)
 // F51: 그룹 안 이미지(픽셀·스마트 오브젝트)는 width·height 말고 적을 게 있을 때만(그림자·opacity·혼합 모드·테두리·주석).
 // 도형과 box만 있는 항목(F37)은 늘 둠. 직접 선택한 이미지는 이 검사를 안 거침 (sectionsOfSelection)
 const worthInGroup = l => l.css?.kind !== 'pixel' || formatLayer('pixel', l.css.props, { bounds: null, scale: 1, box: l.box || null }).lines.length > 0;
+// ───────── 정보 종류 (F52) ─────────
+// 패널 체크 "폰트 정보"(font) / "박스 정보"(box) / "세부 정보"(detail). 줄 → 종류: 주석 줄은 detail, 아니면 속성 이름으로
+const FONT_PROPS = new Set(['font-size', 'font-weight', 'line-height', 'letter-spacing', 'color', 'text-align']);
+const BOX_PROPS = new Set(['width', 'height', 'background-color', 'background', 'border', 'border-radius']);
+export function lineCategory(line) {
+  const l = String(line || '').trim();
+  if (l.startsWith('/*')) return 'detail';
+  const prop = l.split(':')[0].trim().toLowerCase();
+  return FONT_PROPS.has(prop) ? 'font' : BOX_PROPS.has(prop) ? 'box' : 'detail';
+}
+export const INCLUDE_ALL = { font: true, box: true, detail: true };
+// 카드 글자 f에서 켠 종류의 줄만. 남는 줄이 없으면 null (카드·연결선 없음)
+export function filterCard(f, include) {
+  if (!f) return null;
+  const inc = { ...INCLUDE_ALL, ...(include || {}) };
+  const lines = f.lines.filter(l => inc[lineCategory(l)] !== false);
+  if (!lines.length) return null;
+  const text = lines.join('\n');
+  return { key: text, lines, text };
+}
+const isSize = l => /^(width|height):/.test(l);
 // 계획 안 항목이 레이어 카드(글자 아님)인지
 const isLayerItem = t => !!(t.box || t.css);
 // 레이어 카드 글자 (F48): css가 있으면 width·height부터 전부, box만 있으면 F37 줄만
@@ -97,7 +118,7 @@ function collect(list, out) {
       if (isMemoGroup(l.name) || isInfoGroup(l)) continue;
       collect(l.children || [], out);
     } else if (l.kind === 'text') out.push(textOf(l));
-    else if (isBox(l) && worthInGroup(l)) out.push(boxOf(l));
+    else if (isBox(l) && worthInGroup(l)) out.push({ ...boxOf(l), grouped: true }); // grouped: F52 거른 뒤 F51 다시 봄
   }
 }
 
@@ -225,7 +246,7 @@ const textWidth = (line, size) => [...line].reduce((w, ch) => w + (ch.charCodeAt
 // 블록의 x·y·폭·높이는 카드를 합친 상자, lines·text·roles는 카드 글자를 빈 줄로 이은 것
 // 연결선: 카드마다 꼭 하나(가까워도) — 그 카드 첫 글자 → 카드 왼쪽 끝, 첫 내용 줄 높이. 대지 문서(connectors: false)는 없음
 // taken: 이미 있는 우리 카드 상자들 (F42 쌓아 가기) — 늘 피함 (메모 글자처럼 겹쳐도 되는 것 아님)
-function planCards(sections, { canvasW, canvasH, contentRight, designRight = null, occupied = [], taken: before = [], designWidth, scale = 1, connectors: drawConnectors = true }) {
+function planCards(sections, { include = null, canvasW, canvasH, contentRight, designRight = null, occupied = [], taken: before = [], designWidth, scale = 1, connectors: drawConnectors = true }) {
   const right = Math.min(designRight ?? contentRight ?? canvasW, canvasW);
   const size = Math.round(14 * Math.max(1, (designRight ?? designWidth ?? canvasW) / 1000)) * scale; // 글자 크기는 시안 폭 기준
   const lineHeight = size * 1.5;
@@ -284,7 +305,10 @@ function planCards(sections, { canvasW, canvasH, contentRight, designRight = nul
       // 글자: 스타일마다, 박스: 테두리·모서리 CSS 하나 (F37). 같은 CSS면 같은 카드 (덩어리 규칙도 같음)
       // 글자는 레이어 속성(정렬·그림자·불투명도, F48)까지 같아야 같은 카드
       const item = isLayerItem(t);
-      const fs = item ? [layerCard(t, scale)].filter(Boolean) : t.styles.map(raw => formatStyle(raw, scale, { withFamily, layer: t.props }));
+      // F52: 켠 종류의 줄만 남기고 나서 묶음 (거른 CSS가 같으면 한 카드). 다 걸러지면 카드 없음
+      // 그룹 안 이미지(F51)는 거른 뒤에도 width·height 말고 남는 줄이 있어야 카드
+      let fs = (item ? [layerCard(t, scale)] : t.styles.map(raw => formatStyle(raw, scale, { withFamily, layer: t.props }))).map(f => filterCard(f, include)).filter(Boolean);
+      if (item && t.grouped && t.css?.kind === 'pixel') fs = fs.filter(f => f.lines.some(l => !isSize(l)));
       for (const f of fs) {
         if (!groups.has(f.key)) groups.set(f.key, { f, texts: [] });
         const g = groups.get(f.key);
