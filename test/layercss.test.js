@@ -1,5 +1,5 @@
 import { describe, it, expect } from 'vitest';
-import { layerProps, formatLayer, textLines, layerCss, alignOf, cssAngle } from '../font-info/layercss.js';
+import { layerProps, formatLayer, textLines, layerCss, alignOf, cssAngle } from '../css-note/layercss.js';
 
 const px = v => ({ _unit: 'pixelsUnit', _value: v });
 const pc = v => ({ _unit: 'percentUnit', _value: v });

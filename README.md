@@ -2,11 +2,13 @@
 
 디자이너·퍼블리셔용 포토샵 플러그인.
 
-## font-info — 폰트 정보 (PSD Diff)
+## css-note — 레이어 CSS 카드 (예전 이름: font-info / PSD Diff 플러그인)
+
+이름 변경: css-note (2026-12-08). 폴더 `css-note/`, 플러그인 id `com.cttd.cssnote`. PSD 안 그룹 이름 `# 폰트 정보`, XMP 키, `shared/` 약속은 그대로(PSD Diff 앱이 읽음).
 
 PSD에서 레이어를 선택하고 [폰트 정보 넣기]를 누르면, 선택한 글자·도형·이미지 레이어 옆에 퍼블리셔가 바로 복사할 수 있는 CSS 카드를 붙입니다 (표준 CSS 속성만).
 
-- 카드: 흰 둥근 카드 + 회색 테두리, 회색 점선 연결선 + 점
+- 카드: 흰 둥근 카드 + 회색 테두리, 회색 점선 연결선 (점 없음, F47)
 - 글자: `font-size` / `font-weight` / `line-height`(배율, 자동이면 생략) / `letter-spacing`(0이면 생략) / `color` — 전부 소문자
 - 글자 레이어 속성: `text-align`(왼쪽이면 생략) / `text-shadow` / `opacity` — 글자 획은 표준 CSS가 없어 `/* 글자 테두리 … — 표준 css 없음 */` 주석
 - 도형(채우기·벡터 모양): `width` / `height` / `background-color` 또는 `background: linear-gradient(…)` / `border` / `border-radius` / `box-shadow`(inset 포함) / `opacity` / `mix-blend-mode`
@@ -21,8 +23,8 @@ PSD에서 레이어를 선택하고 [폰트 정보 넣기]를 누르면, 선택�
 ```
 npm install
 npm test                 # vitest
-npm run build            # release/PSD-Diff-photoshop.ccx
-npm run build:selftest   # release/PSD-Diff-photoshop-selftest.ccx (자체 검사 버튼 포함, 별도 id)
+npm run build            # release/css-note/css-note.ccx
+npm run build:selftest   # release/dev/css-note-selftest.ccx (자체 검사 버튼 포함, 별도 id com.cttd.cssnote.selftest)
 ```
 
 자체 검사 보고서 위치는 빌드할 때 `SELFTEST_REPORT_DIR`로 정합니다.

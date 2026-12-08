@@ -1,4 +1,4 @@
-// 자체 검사 (개발용 빌드에만 들어감: node font-info/build.mjs --selftest)
+// 자체 검사 (개발용 빌드에만 들어감: node css-note/build.mjs --selftest)
 // 포토샵 안에서 시험용 문서를 직접 만들고 → 진짜 readDoc / insertFontInfo / 실행 취소 / clearFontInfo를 돌려 →
 // 원래 레이어가 그대로인지 비교하고 → 문서는 저장하지 않고 닫은 뒤 → <홈>/Downloads/PSD Diff/selftest-report.json에 기록.
 // 모든 단계는 try/catch: 실패는 검사 항목에 적고 다음으로 넘어감. 어떤 파일에도 저장하지 않음.

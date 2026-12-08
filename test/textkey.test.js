@@ -1,6 +1,6 @@
 import { describe, it, expect } from 'vitest';
-import { toPx, stylesFromTextKey, infoFont, contentRightOf, layerKind, autoLeadingRaw } from '../font-info/textkey.js';
-import { formatStyle } from '../font-info/fontinfo.js';
+import { toPx, stylesFromTextKey, infoFont, contentRightOf, layerKind, autoLeadingRaw } from '../css-note/textkey.js';
+import { formatStyle } from '../css-note/fontinfo.js';
 
 const pt = v => ({ _unit: 'pointsUnit', _value: v });
 const pxu = v => ({ _unit: 'pixelsUnit', _value: v });

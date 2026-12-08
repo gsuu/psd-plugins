@@ -1,5 +1,5 @@
 import { describe, it, expect } from 'vitest';
-import { readOriginalSize, setOriginalSize, removeOriginalSize, minimalPacket, sizeOk, XMP_NS } from '../font-info/xmp.js';
+import { readOriginalSize, setOriginalSize, removeOriginalSize, minimalPacket, sizeOk, XMP_NS } from '../css-note/xmp.js';
 
 // 포토샵이 쓰는 모양과 비슷한 패킷 (다른 이름공간·요소·속성이 섞여 있음)
 const PS = `<?xpacket begin="﻿" id="W5M0MpCehiHzreSzNTczkc9d"?>

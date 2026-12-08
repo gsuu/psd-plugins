@@ -1,5 +1,5 @@
 node_modules/
-font-info/dist/
-font-info/dist-selftest/
-release/*.ccx
+css-note/dist/
+css-note/dist-selftest/
+release/**/*.ccx
 .superpowers/

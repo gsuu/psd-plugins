@@ -1,5 +1,5 @@
 import { describe, it, expect } from 'vitest';
-import { boxFromDescriptors, formatBox } from '../font-info/shapekey.js';
+import { boxFromDescriptors, formatBox } from '../css-note/shapekey.js';
 
 const px = v => ({ _unit: 'pixelsUnit', _value: v });
 const pt = v => ({ _unit: 'pointsUnit', _value: v });

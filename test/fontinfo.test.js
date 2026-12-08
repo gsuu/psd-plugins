@@ -1,6 +1,6 @@
 import { describe, it, expect } from 'vitest';
-import { layerProps } from '../font-info/layercss.js';
-import { formatStyle, weightOf, sectionsOf, sectionsOfSelection, subGroupName, subGroupId, planFontInfo, GROUP_RE, groupName, originalSize, isInfoGroup, designRightOf, occupiedOf, CARD_TEXT_COLOR } from '../font-info/fontinfo.js';
+import { layerProps } from '../css-note/layercss.js';
+import { formatStyle, weightOf, sectionsOf, sectionsOfSelection, subGroupName, subGroupId, planFontInfo, GROUP_RE, groupName, originalSize, isInfoGroup, designRightOf, occupiedOf, CARD_TEXT_COLOR } from '../css-note/fontinfo.js';
 
 const raw = (o = {}) => ({ fontName: 'Pretendard-Bold', family: 'Pretendard', style: 'Bold', sizePx: 16, leadingPx: 24, autoLeadingPct: 120, tracking: -31.25, color: { r: 17, g: 17, b: 17 }, ...o });
 const B = (l, t, r, b) => ({ left: l, top: t, right: r, bottom: b });

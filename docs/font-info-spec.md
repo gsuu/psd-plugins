@@ -192,3 +192,9 @@ TDD: 숫자 형식, 자동 행간, 자간 계산(2배), 색 대문자, 같은 �
 - 패널: "선택한 레이어 n개 · 글자 스타일 m개[ · 레이어 k개] · {배율}배 시안으로 적어요" ("테두리 b개" 대신)
 - 자체 검사: 새 케이스 p-layer-css (2배 문서: 둥근 사각형 + 드롭 섀도 + 불투명도 50, 그라디언트 채우기, 픽셀 + 드롭 섀도, 가운데 글자 + 드롭 섀도 + 획, 곱하기 모양) — 카드 글자 정확히, 원본 그대로, 실행 취소 한 번, 지우기. 읽은 원래 값은 fixtureInfo.probe에. l-borders 기대값은 width·height부터로 바뀜(박스 D도 카드)
 - F51: 선택한 그룹 안의 이미지(픽셀·스마트 오브젝트)는 width·height 말고 적을 게 있을 때만 카드 (box-shadow, opacity ≠ 1, mix-blend-mode, border·border-radius, 주석). 직접 선택한 이미지는 늘 카드(width·height만이라도). 도형은 늘 카드. 자체 검사 l-borders 레이어 카드 수 7 → 4
+
+## 이름 변경: css-note (2026-12-08)
+- F50 (지수): 플러그인 이름 css-note. 폴더 `font-info/` → `css-note/`, manifest name·패널 이름 `css-note`, id `com.cttd.cssnote`, 0.7.0
+- 자체 검사판: id `com.cttd.cssnote.selftest`, 이름 `css-note 자체 검사`. 보고서 파일 이름·위치(SELFTEST_REPORT_DIR)는 그대로
+- 빌드 결과: `release/css-note/css-note.ccx`, `release/dev/css-note-selftest.ccx`
+- 그대로 둔 것: PSD 안 그룹 이름 `# 폰트 정보`, XMP 키 `psddiff:OriginalSize`, `shared/` 약속(PSD Diff 앱이 읽음), 패널 버튼 문구(폰트 정보 넣기/지우기)
