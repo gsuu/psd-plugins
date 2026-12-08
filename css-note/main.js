@@ -189,11 +189,10 @@ $('weights-reset').addEventListener('click', () => { weights = { ...DEFAULT_WEIG
 $('insert').addEventListener('click', insert);
 $('clear').addEventListener('click', clear);
 $('clear-sel').addEventListener('click', clearSel);
-$('reload').addEventListener('click', () => { refresh(); });
 
 entrypoints.setup({ panels: { psdDiffPanel: { show: () => { idle(); } } } });
 // 가볍게 (F47): 자동으로 문서를 읽지 않음. 문서를 바꾸거나 열고 닫을 때는 안내만 (읽기 없음).
-// 선택한 레이어 개수·스타일 수는 [새로 읽기]를 누를 때만
+// 문서는 [정보 넣기]를 누를 때만 읽음
 const isDocEvent = (event, desc) => {
   if (event === 'select') return desc?._target?.[0]?._ref === 'document';
   if (event === 'make') return desc?.new?._obj === 'document' || desc?._target?.[0]?._ref === 'document';
