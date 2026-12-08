@@ -137,6 +137,12 @@ describe('자동 행간: 실제 textKey 모양', () => {
     const [r] = stylesFromTextKey(real(base(), { autoLeading: false, leading: pt(40), impliedLeading: pt(40) }), { resolution: 144 });
     expect(r.leadingPx).toBe(80);
   });
+  it('문단 정렬 → raw.align (F48): 가운데·오른쪽·양쪽만, 왼쪽은 없음(undefined), base 값도', () => {
+    expect(stylesFromTextKey(real({ align: { _enum: 'alignmentType', _value: 'center' } }))[0].align).toBe('center');
+    expect(stylesFromTextKey(real({ align: { _enum: 'alignmentType', _value: 'justifyAll' } }))[0].align).toBe('justify');
+    expect(stylesFromTextKey(real({ align: undefined, baseParentStyle: { align: { _enum: 'alignmentType', _value: 'right' } } }))[0].align).toBe('right');
+    expect(stylesFromTextKey(real({}))[0].align).toBeUndefined();
+  });
   it('autoLeadingRaw: 문단마다 자체 값·base 값·읽은 %', () => {
     expect(autoLeadingRaw(real(base()))).toEqual([{ from: 0, to: 8, own: null, base: 1.2, leadingType: 'leadingBelow', pct: 120 }]);
     expect(autoLeadingRaw(null)).toEqual([]);

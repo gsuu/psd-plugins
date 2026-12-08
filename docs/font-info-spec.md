@@ -161,3 +161,33 @@ TDD: 숫자 형식, 자동 행간, 자간 계산(2배), 색 대문자, 같은 �
 - 읽기: XMP → 예전 그룹 이름 → 숨긴 레이어. 우리 그룹이 있을 때만, 0 < 값 ≤ 지금 캔버스일 때만 믿음 (실행 취소로 XMP가 남아도 그룹이 없으면 무시)
 - [지우기]: 원래 크기로 캔버스 되돌리고, 우리 그룹 지우고, 우리 XMP 값만 지움 (실행 취소 한 번)
 - PSD Diff 코어(`fontInfoOriginalSize`)도 같은 순서로 읽음 (ag-psd `imageResources.xmpMetadata`)
+
+## 변경 (2026-12-08 레이어 속성 CSS)
+- 지수: "폰트 뿐만 아니라 해당 레이어의 속성값을 css로 변환하는걸 만들려면?" → B 선택: 지금처럼 PSD 안 카드로 (F48). 카드·배치·연결선·선택·쌓아 가기 규칙은 그대로
+- 지수: "웹표준 속성으로" (F49): 표준 CSS 속성만, 벤더 접두어 없음. 표준 속성이 없는 것은 주석 한 줄
+- 모두 소문자, px 값은 폰트처럼 ÷ 배율, 기본값은 줄을 안 씀. 순수 모듈 `font-info/layercss.js` (`layerProps`, `formatLayer`, `textLines`, `layerCss`)
+- 글자 레이어 (기존 줄 다음, 이 순서):
+  ```
+  text-align: center|right|justify;            ← 왼쪽이면 없음
+  text-shadow: Xpx Ypx Bpx 색;                 ← 드롭 섀도(여러 개면 쉼표). 안쪽 그림자는 글자에 표준 css가 없어 안 씀
+  /* 글자 테두리 2px #000000 — 표준 css 없음 */ ← 레이어 스타일 획 (F49: -webkit-text-stroke 안 씀)
+  opacity: 0.N;                                ← 레이어 × 채우기 불투명도, 1이면 없음
+  ```
+- 도형 (단색·그라디언트·패턴 채우기, 벡터 모양):
+  ```
+  width: Npx; height: Npx;                     ← boundsNoEffects
+  background-color: #hex;                      ← 단색 채우기 (채우기 불투명도 < 100이면 rgba). 색상 오버레이가 덮음(불투명도 < 100이면 채우기 색과 섞음)
+  background: linear-gradient(Ndeg, #hex p%, …); ← 그라디언트 채우기 / 그라디언트 오버레이. 방사형은 radial-gradient(circle, …), 각도형·반사형·다이아몬드는 주석
+  border / border-radius                       ← F37 그대로
+  box-shadow: Xpx Ypx Bpx [Spx] 색, inset …;   ← 드롭 섀도 먼저, 안쪽 그림자는 inset
+  opacity: 0.N;                                ← 배경을 적었으면 레이어 불투명도만 (채우기 불투명도는 배경 rgba에 이미 들어감, 두 번 곱하지 않음)
+  mix-blend-mode: multiply|screen|…;           ← normal·통과는 없음, 표준에 없는 모드(선형 번 등)는 주석
+  ```
+- 이미지 (픽셀·스마트 오브젝트 겉 레이어): width / height / border(레이어 스타일 획) / box-shadow / opacity(레이어 × 채우기) / mix-blend-mode. 배경 없음
+- 그림자 값: 빛 각도 a·거리 d → x = −cos(a)·d, y = sin(a)·d (전체 조명 사용이면 문서 globalAngle). blur = 크기, spread = 경계 감소 % × 크기 / 100. 색 + 효과 불투명도(< 100이면 rgba)
+- 그라디언트 각도: 포토샵(0° = 왼→오, 반시계) → CSS(0deg = 위로, 시계): css = 90 − ps, 반전이면 +180. 정지점 위치 = location / 4096, 투명도 정지점은 사이를 직선 보간
+- 건너뜀 (카드 없음, 오류 없음): 조정 레이어, 마스크, 필터, 스마트 오브젝트 안쪽. 읽지 못한 키는 그 줄만 없음
+- 같은 CSS → 한 카드 (덩어리 규칙 F27 그대로). 글자는 레이어 속성까지 같아야 같은 카드. 도형·이미지는 width·height가 들어가므로 크기가 같아야 같은 카드
+- 읽기 (읽기만, 원본은 안 바꿈): 글자는 textKey + layerEffects + 문서 globalAngle을 한 번의 batchPlay로(실패하면 textKey만). 도형은 AGMStrokeStyleInfo·keyOriginType·layerEffects·adjustment, 이미지는 layerEffects를 한 번의 batchPlay로(실패하면 F37 키만). 불투명도·채우기 불투명도·혼합 모드는 DOM 값(0~100, 이름 — batchPlay 값의 단위가 0~255일 수 있어서)
+- 패널: "선택한 레이어 n개 · 글자 스타일 m개[ · 레이어 k개] · {배율}배 시안으로 적어요" ("테두리 b개" 대신)
+- 자체 검사: 새 케이스 p-layer-css (2배 문서: 둥근 사각형 + 드롭 섀도 + 불투명도 50, 그라디언트 채우기, 픽셀 + 드롭 섀도, 가운데 글자 + 드롭 섀도 + 획, 곱하기 모양) — 카드 글자 정확히, 원본 그대로, 실행 취소 한 번, 지우기. 읽은 원래 값은 fixtureInfo.probe에. l-borders 기대값은 width·height부터로 바뀜(박스 D도 카드)

@@ -8,10 +8,10 @@ const { app, action } = require('photoshop');
 const os = require('os');
 
 const NO_DOC = 'PSD를 먼저 열어 주세요';
-const NO_TEXT = '선택한 레이어에 보이는 글자나 테두리가 없어요';
+const NO_TEXT = '선택한 레이어에 보이는 글자·도형·이미지가 없어요';
 const NO_SEL = 'PSD에서 레이어를 먼저 선택해 주세요'; // 선택한 레이어만 (F42)
-// 테두리·모서리 카드 수 (F37): 있을 때만
-const boxes = p => (p.boxCount > 0 ? ` · 테두리 ${p.boxCount}개` : '');
+// 글자가 아닌 레이어 카드 수 (F48: 도형·이미지·테두리): 있을 때만
+const boxes = p => (p.layerCount > 0 ? ` · 레이어 ${p.layerCount}개` : '');
 const READ_FAIL = '글자 정보를 읽지 못했어요';
 const CLEARED = '폰트 정보를 지우고 캔버스를 원래 크기로 돌려놨어요';
 const NOTHING = '지울 폰트 정보가 없어요';
@@ -92,7 +92,7 @@ const insert = once(async () => {
   const { plan } = r;
   try {
     await insertFontInfo(plan, infoFont(os.platform(), hasFont, true), r.read.docId, { selection: r.read.selectedIds });
-    const text = `폰트 정보를 넣었어요 · 선택한 레이어 ${plan.sectionCount}개, 스타일 ${plan.styleCount}개${boxes(plan)}`;
+    const text = `폰트 정보를 넣었어요 · 선택한 레이어 ${plan.sectionCount}개, 글자 스타일 ${plan.styleCount}개${boxes(plan)}`;
     idle(text); // 넣은 뒤 다시 읽지 않음 (F47)
   } catch (e) {
     console.error(FAIL, describeFailure(e)); // 원인은 콘솔에만, 화면에는 FAIL 문구만

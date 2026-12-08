@@ -150,6 +150,75 @@ async function probeBoxes(doc, layers) {
 }
 const BOX_LINE = { r: 229, g: 229, b: 229 }; // #E5E5E5
 
+// ───────── 레이어 속성 CSS (F48) 시험 재료 ─────────
+// 드롭 섀도: 빛 90°(자기 각도), 거리 8, 크기 16, 경계 감소 0, 검정 40% → 2배 시안 'box-shadow: 0 4px 8px rgba(0, 0, 0, 0.4);'
+const SHADOW = { _obj: 'dropShadow', enabled: true, present: true, showInDialog: true, mode: { _enum: 'blendMode', _value: 'multiply' }, color: rgb({ r: 0, g: 0, b: 0 }),
+  opacity: { _unit: 'percentUnit', _value: 40 }, useGlobalAngle: false, localLightingAngle: { _unit: 'angleUnit', _value: 90 }, distance: px(8),
+  chokeMatte: { _unit: 'percentUnit', _value: 0 }, blur: px(16), noise: { _unit: 'percentUnit', _value: 0 }, antiAlias: false,
+  transferSpec: { _obj: 'shapeCurveType', name: 'Linear' }, layerConceals: true };
+// 레이어 효과 한 번에 설정 (set은 효과 전체를 바꿈): 드롭 섀도 + (있으면) 획
+async function setEffects(l, { shadow = true, frame = null } = {}) {
+  await selectOnly(l);
+  const to = { _obj: 'layerEffects', scale: { _unit: 'percentUnit', _value: 100 } };
+  if (shadow) to.dropShadow = SHADOW;
+  if (frame) to.frameFX = { _obj: 'frameFX', enabled: true, present: true, showInDialog: true, style: { _enum: 'frameStyle', _value: 'outsetFrame' },
+    paintType: { _enum: 'frameFill', _value: 'solidColor' }, mode: { _enum: 'blendMode', _value: 'normal' }, opacity: { _unit: 'percentUnit', _value: 100 }, size: px(frame.size), color: rgb(frame.color) };
+  await bp({ _obj: 'set', _target: [{ _ref: 'property', _property: 'layerEffects' }, { _ref: 'layer', _enum: 'ordinal', _value: 'targetEnum' }], to });
+}
+// 그라디언트 채우기 모양 사각형 (선형, 각도 deg, 빨강 → 파랑)
+async function gradientRect(doc, name, { x, y, w, h }, deg) {
+  const stop = (c, loc) => ({ _obj: 'colorStop', color: rgb(c), type: { _enum: 'colorStopType', _value: 'userStop' }, location: loc, midpoint: 50 });
+  const tstop = loc => ({ _obj: 'transferSpec', opacity: { _unit: 'percentUnit', _value: 100 }, location: loc, midpoint: 50 });
+  await bp({ _obj: 'make', _target: [{ _ref: 'contentLayer' }], using: { _obj: 'contentLayer',
+    type: { _obj: 'gradientLayer', angle: { _unit: 'angleUnit', _value: deg }, type: { _enum: 'gradientType', _value: 'linear' },
+      gradient: { _obj: 'gradientClassEvent', name: 'selftest', gradientForm: { _enum: 'gradientForm', _value: 'customStops' }, interfaceIconFrameDimmed: 4096,
+        colors: [stop({ r: 255, g: 0, b: 0 }, 0), stop({ r: 0, g: 0, b: 255 }, 4096)], transparency: [tstop(0), tstop(4096)] } },
+    shape: { _obj: 'rectangle', unitValueQuadVersion: 1, top: px(y), left: px(x), bottom: px(y + h), right: px(x + w) } } });
+  const l = doc.activeLayers[0];
+  l.name = name;
+  return l;
+}
+// 가운데 정렬 글자 (한 스타일, 크기 pt, 색 INK)
+async function centeredText(doc, name, contents, size) {
+  await bp({ _obj: 'make', _target: [{ _ref: 'textLayer' }], using: { _obj: 'textLayer', textKey: contents,
+    textClickPoint: { _obj: 'paint', horizontal: { _unit: 'percentUnit', _value: 30 }, vertical: { _unit: 'percentUnit', _value: 40 } },
+    textStyleRange: [{ _obj: 'textStyleRange', from: 0, to: contents.length, textStyle: { _obj: 'textStyle', fontPostScriptName: FIXTURE_FONT, size: pt(size), color: rgb(INK), autoLeading: true, tracking: 0 } }],
+    paragraphStyleRange: [{ _obj: 'paragraphStyleRange', from: 0, to: contents.length, paragraphStyle: { _obj: 'paragraphStyle', align: { _enum: 'alignmentType', _value: 'center' } } }] } });
+  const l = doc.activeLayers[0];
+  l.name = name;
+  return l;
+}
+// 불투명도·혼합 모드: DOM으로, 안 되면 batchPlay (원래 레이어를 만드는 시험 재료에만)
+async function setOpacity(l, v, info) {
+  try { l.opacity = v; } catch (e) { info.opacityDomError = msg(e); }
+  if (safe(() => l.opacity) !== v) { await selectOnly(l); await bp({ _obj: 'set', _target: [{ _ref: 'layer', _enum: 'ordinal', _value: 'targetEnum' }], to: { _obj: 'layer', opacity: { _unit: 'percentUnit', _value: v } } }); }
+}
+async function setMultiply(l, info) {
+  try { l.blendMode = constants.BlendMode.MULTIPLY; } catch (e) { info.blendDomError = msg(e); }
+  if (String(safe(() => l.blendMode)).toLowerCase() !== 'multiply') { await selectOnly(l); await bp({ _obj: 'set', _target: [{ _ref: 'layer', _enum: 'ordinal', _value: 'targetEnum' }], to: { _obj: 'layer', mode: { _enum: 'blendMode', _value: 'multiply' } } }); }
+}
+// 진단(F48, 읽기만): 레이어마다 batchPlay 원래 값 + DOM 값 + 문서 전체 조명 각도 → 기기에서 키 이름 확인용
+async function probeLayerCss(doc, layers) {
+  const props = ['layerEffects', 'adjustment', 'opacity', 'fillOpacity', 'mode', 'AGMStrokeStyleInfo', 'keyOriginType'];
+  const res = await bpRead([...layers.flatMap(l => props.map(p => ({ _obj: 'get', _target: [{ _property: p }, { _ref: 'layer', _id: l.id }, { _ref: 'document', _id: doc.id }] }))),
+    { _obj: 'get', _target: [{ _property: 'globalAngle' }, { _ref: 'document', _id: doc.id }] }]);
+  return {
+    globalAngle: JSON.stringify(res?.[layers.length * props.length] ?? null).slice(0, 400),
+    layers: layers.map((l, i) => ({ id: l.id, name: safe(() => l.name), kind: String(safe(() => l.kind)),
+      dom: { opacity: safe(() => l.opacity), fillOpacity: safe(() => l.fillOpacity), blendMode: String(safe(() => l.blendMode)) },
+      ...Object.fromEntries(props.map((p, j) => [p, JSON.stringify(res?.[i * props.length + j] ?? null).slice(0, 1500)])) })),
+  };
+}
+// p-layer-css 기대 카드 (2배 시안, 전부 소문자). 글자 카드는 굵기 줄이 폰트에 따라 달라 앞·뒤만 봄
+const LAYER_CSS = {
+  a: 'width: 150px;\nheight: 80px;\nbackground-color: #f08c28;\nborder-radius: 12px;\nbox-shadow: 0 4px 8px rgba(0, 0, 0, 0.4);\nopacity: 0.5;',
+  b: 'width: 150px;\nheight: 50px;\nbackground: linear-gradient(180deg, #ff0000 0%, #0000ff 100%);',
+  c: 'width: 150px;\nheight: 100px;\nbox-shadow: 0 4px 8px rgba(0, 0, 0, 0.4);',
+  dHead: 'font-size: 16px;',
+  dTail: 'color: #333333;\ntext-align: center;\ntext-shadow: 0 4px 8px rgba(0, 0, 0, 0.4);\n/* 글자 테두리 2px #000000 — 표준 css 없음 */',
+  e: 'width: 100px;\nheight: 50px;\nbackground-color: #3c3c3c;\nmix-blend-mode: multiply;',
+};
+
 const getProp = async (prop, id) => { const [r] = await bpRead([{ _obj: 'get', _target: [{ _property: prop }, { _ref: 'layer', _id: id }] }]); return r && r._obj !== 'error' ? r[prop] : `읽기 실패: ${JSON.stringify(r).slice(0, 120)}`; };
 
 const GRAY = { r: 200, g: 200, b: 200 }, DARK = { r: 60, g: 60, b: 60 }, ORANGE = { r: 240, g: 140, b: 40 }, INK = { r: 51, g: 51, b: 51 };
@@ -255,7 +324,8 @@ const CASES = [
   // 모바일(_mo) 750 시안 + 오른쪽 회색 메모 영역(750~1600, 바탕 레이어) + 디자이너 메모 글자 하나.
   // 시안 오른쪽 끝은 폭 750 레이어 셋(대표 이미지·띠 둘)으로 찾음 → 블록은 회색 영역 안, 메모 글자를 피해서, 캔버스는 안 늘림
   // 테두리·모서리 (F37): 750 2배 문서. A 둥근 사각형(24) + 모양 획 4px #E5E5E5 → 'border: 2px solid #e5e5e5;' + 'border-radius: 12px;'
-  // B 위만 둥근(24/24/0/0) → 'border-radius: 12px 12px 0 0;', C 픽셀 + 레이어 스타일 획 4px → 'border: 2px solid #e5e5e5;', D 그냥 사각형 → 카드 없음
+  // B 위만 둥근(24/24/0/0) → 'border-radius: 12px 12px 0 0;', C 픽셀 + 레이어 스타일 획 4px → 'border: 2px solid #e5e5e5;'
+  // F48부터 모두 width·height(+모양은 background-color)부터: D 그냥 사각형도 카드 (width·height·background-color)
   { case: 'l-borders', doc: {}, expect: ['border: 2px solid #e5e5e5;\nborder-radius: 12px;', 'border-radius: 12px 12px 0 0;', 'font-size: 14px;'], make: async (doc, info) => {
     await sectioned(doc);
     const a = await shapeRect(doc, '박스 A', { x: 40, y: 1450, w: 300, h: 80 }, { r: 255, g: 255, b: 255 }, [24, 24, 24, 24]);
@@ -268,6 +338,23 @@ const CASES = [
     info.boxIds = { a: a.id, b: b.id, c: c.id, d: d.id };
     info.probe = await probeBoxes(doc, [a, b, c, d]);
   } },
+  // 레이어 속성 → CSS (F48·F49): 750 2배 문서, 각각 따로 선택.
+  // A 둥근 사각형 + 드롭 섀도 + 불투명도 50, B 그라디언트 채우기(-90° → 180deg), C 픽셀 + 드롭 섀도, D 가운데 글자 + 드롭 섀도 + 획(주석), E 곱하기 모양
+  { case: 'p-layer-css', doc: {}, expect: [LAYER_CSS.a, LAYER_CSS.b, LAYER_CSS.c, LAYER_CSS.dTail, LAYER_CSS.e],
+    select: (doc, info) => Object.values(info.ids || {}), make: async (doc, info) => {
+      const a = await shapeRect(doc, '도형 그림자', { x: 40, y: 100, w: 300, h: 160 }, ORANGE, [24, 24, 24, 24]);
+      await setEffects(a);
+      await setOpacity(a, 50, info);
+      const b = await gradientRect(doc, '그라디언트', { x: 40, y: 320, w: 300, h: 100 }, -90);
+      const c = await pixelLayer(doc, '이미지 그림자', { x: 40, y: 480, w: 300, h: 200 }, GRAY);
+      await setEffects(c);
+      const d = await centeredText(doc, '가운데 글자', '가운데 제목', 32);
+      await setEffects(d, { frame: { size: 4, color: { r: 0, g: 0, b: 0 } } });
+      const e = await shapeRect(doc, '곱하기', { x: 40, y: 1000, w: 200, h: 100 }, DARK);
+      await setMultiply(e, info);
+      info.ids = { a: a.id, b: b.id, c: c.id, d: d.id, e: e.id };
+      info.probe = await probeLayerCss(doc, [a, b, c, d, e]);
+    } },
   // 선택한 레이어만·쌓아 가기 (F42): 선택 없음 → 아무것도 안 함, 상품 → 하위 그룹 1, 상단 → 2 (상품 그대로), 상품 다시 → 2 (상품만 새로),
   // 실행 취소 한 번 → 그 전, 지우기 → 원래
   { case: 'm-selection', doc: {}, select: () => [], selection: (c, doc, orig) => selectionCase(c, doc, orig), make: async (doc, info) => {
@@ -692,12 +779,33 @@ async function runCase(spec, report, save) {
     if (spec.case === 'l-borders') { // 박스마다 맞는 카드 (F37). 키가 틀리면 fixtureInfo.probe에 실제 정보
       const ids = c.fixtureInfo.boxIds || {};
       const cardOf = id => plan.blocks.flatMap(b => b.parts).find(p => (p.layerIds || []).includes(id));
-      c.read.boxCards = plan.blocks.flatMap(b => b.parts).filter(p => p.lines.some(l => l.startsWith('border'))).map(p => ({ ids: p.layerIds, text: p.text }));
-      addCheck(c, '박스 a → border + border-radius', cardOf(ids.a)?.text === 'border: 2px solid #e5e5e5;\nborder-radius: 12px;', { card: cardOf(ids.a)?.text ?? null });
-      addCheck(c, '박스 b → border-radius 12px 12px 0 0', cardOf(ids.b)?.text === 'border-radius: 12px 12px 0 0;', { card: cardOf(ids.b)?.text ?? null });
-      addCheck(c, '박스 c (레이어 스타일 획) → border', cardOf(ids.c)?.text === 'border: 2px solid #e5e5e5;', { card: cardOf(ids.c)?.text ?? null });
-      addCheck(c, '박스 D (획·모서리 없음) → 카드 없음', !cardOf(ids.d), { card: cardOf(ids.d)?.text ?? null });
-      addCheck(c, '테두리 카드 수 3', plan.boxCount === 3, { boxCount: plan.boxCount });
+      c.read.boxCards = plan.blocks.flatMap(b => b.parts).filter(p => p.lines.some(l => l.startsWith('width'))).map(p => ({ ids: p.layerIds, text: p.text }));
+      const want = {
+        a: 'width: 150px;\nheight: 40px;\nbackground-color: #ffffff;\nborder: 2px solid #e5e5e5;\nborder-radius: 12px;',
+        b: 'width: 150px;\nheight: 40px;\nbackground-color: #f08c28;\nborder-radius: 12px 12px 0 0;',
+        c: 'width: 150px;\nheight: 40px;\nborder: 2px solid #e5e5e5;',
+        d: 'width: 150px;\nheight: 40px;\nbackground-color: #3c3c3c;',
+      };
+      addCheck(c, '박스 a → width·height·background-color + border + border-radius', cardOf(ids.a)?.text === want.a, { card: cardOf(ids.a)?.text ?? null });
+      addCheck(c, '박스 b → … border-radius 12px 12px 0 0', cardOf(ids.b)?.text === want.b, { card: cardOf(ids.b)?.text ?? null });
+      addCheck(c, '박스 c (픽셀 + 레이어 스타일 획) → width·height + border', cardOf(ids.c)?.text === want.c, { card: cardOf(ids.c)?.text ?? null });
+      addCheck(c, '박스 D (획·모서리 없음) → width·height·background-color (F48)', cardOf(ids.d)?.text === want.d, { card: cardOf(ids.d)?.text ?? null });
+      // 레이어 카드: 박스 넷 + 대표 이미지·상품 카드·구매 버튼(픽셀) = 서로 다른 CSS 일곱
+      addCheck(c, '레이어 카드 수 7', plan.layerCount === 7, { layerCount: plan.layerCount, cards: c.read.boxCards });
+    }
+    if (spec.case === 'p-layer-css') { // 레이어마다 맞는 카드 (F48). 키가 틀리면 fixtureInfo.probe에 실제 정보
+      const ids = c.fixtureInfo.ids || {};
+      const cardOf = id => plan.blocks.flatMap(b => b.parts).find(p => (p.layerIds || []).includes(id));
+      const got = Object.fromEntries(Object.entries(ids).map(([k, id]) => [k, cardOf(id)?.text ?? null]));
+      c.read.layerCards = got;
+      addCheck(c, 'A 둥근 사각형 → 배경·모서리·box-shadow·opacity 0.5', got.a === LAYER_CSS.a, { card: got.a });
+      addCheck(c, 'B 그라디언트 → linear-gradient(180deg, …)', got.b === LAYER_CSS.b, { card: got.b });
+      addCheck(c, 'C 이미지 → width·height·box-shadow (배경 없음)', got.c === LAYER_CSS.c, { card: got.c });
+      addCheck(c, 'D 가운데 글자 → … color · text-align · text-shadow · 글자 테두리 주석', !!got.d && got.d.startsWith(LAYER_CSS.dHead) && got.d.endsWith(LAYER_CSS.dTail), { card: got.d });
+      addCheck(c, 'E 곱하기 → mix-blend-mode: multiply', got.e === LAYER_CSS.e, { card: got.e });
+      addCheck(c, '표준 css만 (벤더 접두어 없음, F49)', !/-webkit-|-moz-|-ms-/.test(all), null);
+      addCheck(c, '카드 글자 전부 소문자', all === all.toLowerCase(), null);
+      addCheck(c, '레이어 카드 4 · 글자 스타일 1', plan.layerCount === 4 && plan.styleCount === 1, { layerCount: plan.layerCount, styleCount: plan.styleCount });
     }
     if (spec.case === 'i-multi-style') { // 한 레이어 두 스타일 → 그 레이어가 두 카드에 (스타일마다)
       const n = plan.blocks.flatMap(b => b.parts).filter(p => (p.layerIds || []).includes(c.fixtureInfo.multiId)).length;

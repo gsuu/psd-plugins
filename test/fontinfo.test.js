@@ -1,4 +1,5 @@
 import { describe, it, expect } from 'vitest';
+import { layerProps } from '../font-info/layercss.js';
 import { formatStyle, weightOf, sectionsOf, sectionsOfSelection, subGroupName, subGroupId, planFontInfo, GROUP_RE, groupName, originalSize, isInfoGroup, designRightOf, occupiedOf, CARD_TEXT_COLOR } from '../font-info/fontinfo.js';
 
 const raw = (o = {}) => ({ fontName: 'Pretendard-Bold', family: 'Pretendard', style: 'Bold', sizePx: 16, leadingPx: 24, autoLeadingPct: 120, tracking: -31.25, color: { r: 17, g: 17, b: 17 }, ...o });
@@ -428,8 +429,8 @@ describe('테두리·모서리 박스 (F37)', () => {
     expect(parts[1].y - 100).toBeLessThanOrEqual(300); // 글자 카드 아래로 밀려도 FAR 안
     expect(p.blocks[0].connectors.map(c => c.layerId)).toEqual([10, 11, 13]);
     expect(p.blocks[0].connectors[1].line[0]).toEqual([200, 130]);
-    expect([p.styleCount, p.boxCount]).toEqual([1, 2]);
-    expect(planFontInfo(sectionsOf([T(1, B(0, 0, 9, 9))]), base).boxCount).toBe(0);
+    expect([p.styleCount, p.layerCount]).toEqual([1, 2]);
+    expect(planFontInfo(sectionsOf([T(1, B(0, 0, 9, 9))]), base).layerCount).toBe(0);
   });
   it('같은 CSS라도 300×배율 넘게 떨어지면 덩어리마다 (F27)', () => {
     const secs = sectionsOf([G(1, 'A', [L(11, B(10, 0, 200, 60), { box }), L(12, B(10, 700, 200, 760), { box })])]);
@@ -519,5 +520,60 @@ describe('선택한 레이어만 (F42)', () => {
     for (const part of p1.blocks[0].parts) expect(hit(part, taken[0])).toBe(false);
     expect([q.x, q.y]).not.toEqual([first.x, first.y]);
     expect(planFontInfo(sectionsOf(tree()), base).blocks.every(b => b.sourceId === undefined)).toBe(true);
+  });
+});
+
+// 레이어 속성 → CSS 카드 (F48·F49)
+describe('레이어 속성 CSS (F48)', () => {
+  const px = v => ({ _unit: 'pixelsUnit', _value: v });
+  const pc = v => ({ _unit: 'percentUnit', _value: v });
+  const rgb = (r, g, b) => ({ _obj: 'RGBColor', red: r, grain: g, blue: b });
+  const drop = { _obj: 'dropShadow', enabled: true, present: true, color: rgb(0, 0, 0), opacity: pc(40), useGlobalAngle: false, localLightingAngle: { _unit: 'angleUnit', _value: 90 }, distance: px(8), chokeMatte: pc(0), blur: px(16) };
+  const shadow = layerProps({ effects: { layerEffects: { dropShadow: drop } } });
+  const L = (id, bounds, extra = {}) => ({ id, name: 'l' + id, kind: 'layer', visible: true, bounds, ...extra });
+  const base = { canvasW: 1700, canvasH: 3000, contentRight: 1500, designRight: 750, occupied: [], scale: 2 };
+  const parts = p => p.blocks.flatMap(b => b.parts);
+  it('formatStyle: 기존 줄(color까지) 다음 text-align · text-shadow · 글자 테두리 주석 · opacity', () => {
+    const props = layerProps({ effects: { layerEffects: { dropShadow: drop, frameFX: { enabled: true, size: px(4), color: rgb(0, 0, 0) } } }, opacity: 50 });
+    expect(formatStyle(raw({ align: 'center', tracking: 0, leadingPx: null }), 2, { layer: props }).lines).toEqual([
+      'font-size: 8px;', 'font-weight: 700; /* bold */', 'color: #111111;', 'text-align: center;', 'text-shadow: 0 4px 8px rgba(0, 0, 0, 0.4);',
+      '/* 글자 테두리 2px #000000 — 표준 css 없음 */', 'opacity: 0.5;']);
+    expect(formatStyle(raw({ align: 'center' }), 2).lines.slice(-2)).toEqual(['color: #111111;', 'text-align: center;']);
+    expect(formatStyle(raw(), 2, { layer: layerProps({}) }).lines).toEqual(formatStyle(raw(), 2).lines);
+  });
+  it('모양·이미지 레이어(css)도 카드: width·height·배경…, 같은 CSS는 한 카드, 레이어 수는 글자 스타일과 따로', () => {
+    const shape = { kind: 'shape', props: layerProps({ adjustment: { adjustment: [{ _obj: 'solidColorLayer', color: rgb(240, 140, 40) }] }, opacity: 50 }) };
+    const img = { kind: 'pixel', props: shadow };
+    const tree = [G(1, 'A', [T(10, B(0, 0, 50, 20)), L(11, B(0, 100, 300, 260), { css: shape }), L(12, B(0, 280, 300, 440), { css: shape }), L(13, B(0, 500, 300, 700), { css: img }), L(14, B(0, 720, 300, 900))])];
+    const p = planFontInfo(sectionsOf(tree), base);
+    const byId = id => parts(p).find(q => q.layerIds.includes(id));
+    expect(byId(11).lines).toEqual(['width: 150px;', 'height: 80px;', 'background-color: #f08c28;', 'opacity: 0.5;']);
+    expect(byId(11).layerIds).toEqual([11, 12]);
+    expect(byId(13).lines).toEqual(['width: 150px;', 'height: 100px;', 'box-shadow: 0 4px 8px rgba(0, 0, 0, 0.4);']);
+    expect(byId(14)).toBeUndefined(); // 읽은 값(css)도 box도 없는 레이어는 카드 없음
+    expect([p.styleCount, p.layerCount]).toEqual([1, 2]);
+  });
+  it('css + box(F37): border·border-radius는 배경 다음', () => {
+    const box = { border: { widthPx: 4, color: { r: 229, g: 229, b: 229 }, opacity: 100, dashed: false }, radii: [24, 24, 24, 24] };
+    const css = { kind: 'shape', props: layerProps({ adjustment: { adjustment: [{ _obj: 'solidColorLayer', color: rgb(255, 255, 255) }] } }) };
+    const p = planFontInfo(sectionsOf([L(11, B(0, 100, 300, 260), { css, box })]), base);
+    expect(parts(p)[0].lines).toEqual(['width: 150px;', 'height: 80px;', 'background-color: #ffffff;', 'border: 2px solid #e5e5e5;', 'border-radius: 12px;']);
+  });
+  it('같은 글자 스타일이라도 레이어 속성(그림자·정렬)이 다르면 다른 카드', () => {
+    const tree = [G(1, 'A', [T(10, B(0, 0, 50, 20)), T(11, B(0, 40, 50, 60), [raw()], { props: shadow }), T(12, B(0, 80, 50, 100), [raw({ align: 'center' })])])];
+    const p = planFontInfo(sectionsOf(tree), base);
+    expect(parts(p).map(q => q.layerIds)).toEqual([[10], [11], [12]]);
+    expect(p.styleCount).toBe(3);
+  });
+  it('메모 영역·캔버스 절반 이상 덮는 css 레이어는 뺌 (박스와 같은 규칙), 선택(F42)에서도 css 레이어는 구역', () => {
+    const img = { kind: 'pixel', props: shadow };
+    const tree = [G(1, 'A', [T(10, B(0, 0, 50, 20)), L(11, B(800, 100, 1000, 160), { css: img }), L(12, B(0, 0, 1700, 2000), { css: img })])];
+    expect(parts(planFontInfo(sectionsOf(tree), base)).flatMap(q => q.layerIds)).toEqual([10]);
+    expect(sectionsOfSelection([L(20, B(0, 0, 100, 100), { css: img })], [20]).map(s => s.texts.map(t => t.id))).toEqual([[20]]);
+  });
+  it('카드 글자에 벤더 접두어 없음 (F49)', () => {
+    const props = layerProps({ effects: { layerEffects: { frameFX: { enabled: true, size: px(4), color: rgb(0, 0, 0) } } } });
+    const p = planFontInfo(sectionsOf([T(10, B(0, 0, 50, 20), [raw()], { props })]), base);
+    expect(parts(p)[0].text).not.toMatch(/-webkit-|-moz-|-ms-/);
   });
 });

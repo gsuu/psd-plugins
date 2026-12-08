@@ -1,6 +1,6 @@
 // 폰트 정보: 구역·스타일·배치를 계산하는 순수 함수 (포토샵 API 없음)
 import { isMemoGroup, FONT_INFO_RE, contentWidth } from '../shared/contract.js';
-import { formatBox } from './shapekey.js';
+import { formatLayer, textLines } from './layercss.js';
 
 export const GROUP_RE = FONT_INFO_RE;
 // 우리 그룹 이름은 늘 '# 폰트 정보' (F46: 원래 크기는 문서 XMP에, 안 되면 그룹 안 숨긴 레이어 이름에)
@@ -42,7 +42,9 @@ export function weightOf(style) {
 //   line-height: {배율};                   (1.5처럼, F34. 자동 행간이면 줄 자체를 안 씀, F36)
 //   letter-spacing: {em}em;                (자간 0이면 줄 자체를 안 씀, F31)
 //   color: #RRGGBB;                        (F38, 색을 못 읽으면 줄을 안 씀. 색이 다르면 다른 카드)
-export function formatStyle(raw, scale = 1, { withFamily = false } = {}) {
+//   그다음 레이어 속성 (F48, layercss.textLines): text-align / text-shadow / 글자 테두리 주석(F49) / opacity
+//   layer = 그 글자 레이어의 속성(layerProps), raw.align = 문단 정렬
+export function formatStyle(raw, scale = 1, { withFamily = false, layer = null } = {}) {
   const sc = scale || 1;
   const size = raw.sizePx / sc;
   const { ok, split, family, styleName } = fontParts(raw);
@@ -57,6 +59,7 @@ export function formatStyle(raw, scale = 1, { withFamily = false } = {}) {
     ...(auto ? [] : [`line-height: ${rnd(ratio, 2)};`]), // 배율로 (1.5), F34. 자동 행간이면 줄 자체를 안 씀 (F36)
     ...(em === '0' ? [] : [`letter-spacing: ${em}em;`]),
     ...(hexOf(raw.color) ? [`color: ${hexOf(raw.color)};`] : []),
+    ...textLines(layer, { align: raw.align, scale: sc }),
   ];
   return lower({ key: lines.join('\n'), lines, text: lines.join('\n') });
 }
@@ -70,10 +73,19 @@ const hexOf = c => (c && [c.r, c.g, c.b].every(v => typeof v === 'number' && Num
 const union = rs => rs.reduce((a, r) => ({ left: Math.min(a.left, r.left), top: Math.min(a.top, r.top), right: Math.max(a.right, r.right), bottom: Math.max(a.bottom, r.bottom) }));
 
 // 글자 내용이 없으면 레이어 이름
-const textOf = l => ({ id: l.id, name: l.name, contents: l.contents ?? l.name, rect: l.bounds, styles: l.styles || [] });
-// 테두리·모서리가 있는 박스(F37): 글자와 같은 목록에 넣음 (styles 없음, box = 읽은 값). 배경 레이어·상자 없는 것은 뺌
-const boxOf = l => ({ id: l.id, name: l.name, contents: l.name, rect: l.bounds, styles: [], box: l.box });
-const isBox = l => l.kind !== 'text' && l.kind !== 'group' && !!l.box && !l.background && !!l.bounds;
+// props = 글자 레이어 속성 (F48: 그림자·획·불투명도), 없으면 undefined
+const textOf = l => ({ id: l.id, name: l.name, contents: l.contents ?? l.name, rect: l.bounds, styles: l.styles || [], props: l.props || undefined });
+// 모양·이미지 레이어(F48) / 테두리·모서리 박스(F37): 글자와 같은 목록에 넣음 (styles 없음).
+// css = { kind: 'shape'|'pixel', props } (읽은 레이어 속성), box = 테두리·모서리. 둘 다 없거나 배경 레이어·상자 없는 것은 뺌
+const boxOf = l => ({ id: l.id, name: l.name, contents: l.name, rect: l.bounds, styles: [], box: l.box || null, css: l.css || null });
+const isBox = l => l.kind !== 'text' && l.kind !== 'group' && !!(l.box || l.css) && !l.background && !!l.bounds;
+// 계획 안 항목이 레이어 카드(글자 아님)인지
+const isLayerItem = t => !!(t.box || t.css);
+// 레이어 카드 글자 (F48): css가 있으면 width·height부터 전부, box만 있으면 F37 줄만
+export const layerCard = (t, scale) => {
+  const f = formatLayer(t.css?.kind || 'shape', t.css?.props || null, { bounds: t.css ? t.rect : null, scale, box: t.box || null });
+  return f.lines.length ? lower(f) : null;
+};
 
 function collect(list, out) {
   for (const l of list) {
@@ -145,22 +157,22 @@ const COL_GAP = 40, BOTTOM = 40;
 
 // 반환 좌표는 모두 문서 px. 블록 = 구역, 블록 안 parts = 카드 하나씩 (x,y,width,height = 카드 상자, textX·textY = 글자 위치)
 // connectors: 카드마다 하나 (line = [x,y] 점들, 길이 0인 구간 제외, dot = 글자 쪽 점), lineWidth = 1×배율
-// 크기·간격은 글자 크기에 비례(k = size/14). styleCount = 문서 전체의 서로 다른 글자 스타일 수, boxCount = 서로 다른 테두리·모서리 수 (F37)
+// 크기·간격은 글자 크기에 비례(k = size/14). styleCount = 문서 전체의 서로 다른 글자 스타일 수, layerCount = 서로 다른 레이어 카드 수 (F48: 모양·이미지·테두리)
 export function planFontInfo(sections, opts) {
   // 시안 오른쪽 끝(designRight)부터 시작하는 글자는 디자이너 메모 글자: 빼고 (배치 때 피해야 할 것(occupied)에는 남음)
   // 안전장치(F20): 한 구역에 왼쪽 글자와 오른쪽 글자가 섞이면(2단 그리드, PC 반폭 배너 등) 아무것도 안 뺌.
   // 아니면 기타(그룹 밖) 글자와, 글자가 모두 오른쪽인 구역만 뺌
   // 박스(F37): 섞였는지는 글자로만 판단. 안 섞였으면 메모 영역의 박스는 모두 뺌. 캔버스 절반 이상을 덮는 박스(바탕)도 뺌
   const area = (opts.canvasW || 0) * (opts.canvasH || 0);
-  const big = t => t.box && area > 0 && (t.rect.right - t.rect.left) * (t.rect.bottom - t.rect.top) >= area * 0.5;
+  const big = t => isLayerItem(t) && area > 0 && (t.rect.right - t.rect.left) * (t.rect.bottom - t.rect.top) >= area * 0.5;
   sections = sections.map(s => (s.texts.some(big) ? { ...s, texts: s.texts.filter(t => !big(t)) } : s)).filter(s => s.texts.length);
   const dr = opts.designRight;
   if (dr != null) {
     const right = t => t.rect.left >= dr;
-    const words = s => s.texts.filter(t => !t.box);
+    const words = s => s.texts.filter(t => !isLayerItem(t));
     // 섞였으면 아무것도 안 빼지만, 시안 폭(글자 크기)과 배치 시작점은 designRight 그대로 (캐러셀 2번째 장처럼 옆에 놓인 시안)
     if (sections.some(s => !s.loose && words(s).some(right) && !words(s).every(right))) { /* 그대로 둠 */ }
-    else sections = sections.map(s => (s.loose || s.texts.every(right) ? { ...s, texts: s.texts.filter(t => !right(t)) } : { ...s, texts: s.texts.filter(t => !(t.box && right(t))) })).filter(s => s.texts.length);
+    else sections = sections.map(s => (s.loose || s.texts.every(right) ? { ...s, texts: s.texts.filter(t => !right(t)) } : { ...s, texts: s.texts.filter(t => !(isLayerItem(t) && right(t))) })).filter(s => s.texts.length);
   }
   return planCards(sections, opts);
 }
@@ -220,7 +232,7 @@ function planCards(sections, { canvasW, canvasH, contentRight, designRight = nul
   const pad = 16 * k;
   const blocks = [];
   const all = new Set(); // 글자 스타일 key
-  const boxes = new Set(); // 테두리·모서리 key (F37)
+  const layers = new Set(); // 레이어 카드 key (F48: 모양·이미지, F37 테두리)
   const taken = [...before];
   // x0: 시작 열, maxRight: 이 오른쪽은 넘지 않음 (넘침 영역은 끝 없음 → 그 높이에서 오른쪽으로 계속)
   const findSpot = (w, h, y0, x0 = colX, maxRight = canvasW, avoidMemo = true) => {
@@ -266,12 +278,14 @@ function planCards(sections, { canvasW, canvasH, contentRight, designRight = nul
     const texts = [...s.texts].sort((a, b) => a.rect.top - b.rect.top || a.rect.left - b.rect.left);
     for (const t of texts) {
       // 글자: 스타일마다, 박스: 테두리·모서리 CSS 하나 (F37). 같은 CSS면 같은 카드 (덩어리 규칙도 같음)
-      const fs = t.box ? [lower(formatBox(t.box, scale))].filter(Boolean) : t.styles.map(raw => formatStyle(raw, scale, { withFamily }));
+      // 글자는 레이어 속성(정렬·그림자·불투명도, F48)까지 같아야 같은 카드
+      const item = isLayerItem(t);
+      const fs = item ? [layerCard(t, scale)].filter(Boolean) : t.styles.map(raw => formatStyle(raw, scale, { withFamily, layer: t.props }));
       for (const f of fs) {
         if (!groups.has(f.key)) groups.set(f.key, { f, texts: [] });
         const g = groups.get(f.key);
         if (!g.texts.includes(t)) g.texts.push(t);
-        (t.box ? boxes : all).add(f.key);
+        (item ? layers : all).add(f.key);
       }
     }
     if (!groups.size) continue;
@@ -340,7 +354,7 @@ function planCards(sections, { canvasW, canvasH, contentRight, designRight = nul
   const maxB = Math.max(0, ...blocks.flatMap(b => b.parts.map(p => p.y + p.height)));
   return {
     canvas: { width: maxR > canvasW ? Math.ceil(maxR + COL_GAP * k) : canvasW, height: maxB > canvasH ? Math.ceil(maxB + BOTTOM * k) : canvasH },
-    blocks, size, lineHeight, width: Math.max(0, ...blocks.map(b => b.width)), lineWidth: scale, styleCount: all.size, boxCount: boxes.size, sectionCount: blocks.length,
+    blocks, size, lineHeight, width: Math.max(0, ...blocks.map(b => b.width)), lineWidth: scale, styleCount: all.size, layerCount: layers.size, sectionCount: blocks.length,
     format: 'card', color: DARK, pad, radius: 12 * k, cardColor: WHITE, lineColor: GRAY, dash: { dash: 4 * k, gap: 4 * k },
     border: { color: BORDER, width: scale },
   };
