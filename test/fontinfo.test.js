@@ -533,11 +533,11 @@ describe('레이어 속성 CSS (F48)', () => {
   const L = (id, bounds, extra = {}) => ({ id, name: 'l' + id, kind: 'layer', visible: true, bounds, ...extra });
   const base = { canvasW: 1700, canvasH: 3000, contentRight: 1500, designRight: 750, occupied: [], scale: 2 };
   const parts = p => p.blocks.flatMap(b => b.parts);
-  it('formatStyle: 기존 줄(color까지) 다음 text-align · text-shadow · 글자 테두리 주석 · opacity', () => {
+  it('formatStyle: 기존 줄(color까지) 다음 text-align · text-shadow · opacity (글자 획은 안 씀, F53)', () => {
     const props = layerProps({ effects: { layerEffects: { dropShadow: drop, frameFX: { enabled: true, size: px(4), color: rgb(0, 0, 0) } } }, opacity: 50 });
     expect(formatStyle(raw({ align: 'center', tracking: 0, leadingPx: null }), 2, { layer: props }).lines).toEqual([
       'font-size: 8px;', 'font-weight: 700; /* bold */', 'color: #111111;', 'text-align: center;', 'text-shadow: 0 4px 8px rgba(0, 0, 0, 0.4);',
-      '/* 글자 테두리 2px #000000 — 표준 css 없음 */', 'opacity: 0.5;']);
+      'opacity: 0.5;']);
     expect(formatStyle(raw({ align: 'center' }), 2).lines.slice(-2)).toEqual(['color: #111111;', 'text-align: center;']);
     expect(formatStyle(raw(), 2, { layer: layerProps({}) }).lines).toEqual(formatStyle(raw(), 2).lines);
   });
@@ -627,7 +627,7 @@ describe('정보 종류 거르기 (F52)', () => {
   it('lineCategory: 속성 이름으로, 주석 줄은 detail, font-weight 뒤 주석은 font', () => {
     expect(['font-size: 1px;', 'font-weight: 700; /* bold */', 'line-height: 1.5;', 'letter-spacing: 0.1em;', 'color: #000000;', 'text-align: center;'].map(lineCategory)).toEqual(Array(6).fill('font'));
     expect(['width: 1px;', 'height: 1px;', 'background-color: #000000;', 'background: linear-gradient(0deg, #000000 0%, #ffffff 100%);', 'border: 1px solid #000000;', 'border-radius: 2px;'].map(lineCategory)).toEqual(Array(6).fill('box'));
-    expect(['box-shadow: 0 1px 2px #000000;', 'text-shadow: 0 1px 2px #000000;', 'opacity: 0.5;', 'mix-blend-mode: multiply;', '/* 글자 테두리 2px #000000 — 표준 css 없음 */', '/* 혼합 모드 linearburn — 표준 css 없음 */'].map(lineCategory)).toEqual(Array(6).fill('detail'));
+    expect(['box-shadow: 0 1px 2px #000000;', 'text-shadow: 0 1px 2px #000000;', 'opacity: 0.5;', 'mix-blend-mode: multiply;', '/* 그라디언트 diamond — 표준 css 없음 */', '/* 혼합 모드 linearburn — 표준 css 없음 */'].map(lineCategory)).toEqual(Array(6).fill('detail'));
   });
   it('기본(include 없음·전부 켬)은 전부', () => {
     const all = lines(plan([textT(), shapeL()]));
@@ -647,12 +647,12 @@ describe('정보 종류 거르기 (F52)', () => {
   });
   it('세부만: 그림자·opacity·혼합 모드·주석', () => {
     expect(lines(plan([textT(), shapeL()], { font: false, box: false, detail: true }))).toEqual([
-      ['text-shadow: 0 4px 4px #000000;', '/* 글자 테두리 4px #000000 — 표준 css 없음 */', 'opacity: 0.5;'],
+      ['text-shadow: 0 4px 4px #000000;', 'opacity: 0.5;'],
       ['box-shadow: 0 4px 4px #000000;', 'opacity: 0.5;', 'mix-blend-mode: multiply;']]);
   });
   it('폰트+세부, 박스+세부', () => {
     expect(lines(plan([shapeL()], { font: true, box: false, detail: true }))).toEqual([['box-shadow: 0 4px 4px #000000;', 'opacity: 0.5;', 'mix-blend-mode: multiply;']]);
-    expect(lines(plan([textT()], { font: false, box: true, detail: true }))).toEqual([['text-shadow: 0 4px 4px #000000;', '/* 글자 테두리 4px #000000 — 표준 css 없음 */', 'opacity: 0.5;']]);
+    expect(lines(plan([textT()], { font: false, box: true, detail: true }))).toEqual([['text-shadow: 0 4px 4px #000000;', 'opacity: 0.5;']]);
     expect(lines(plan([textT(), shapeL()], { font: true, box: true, detail: false })).flat()).not.toEqual(expect.arrayContaining(['opacity: 0.5;']));
   });
   it('거르고 나서 합침: 그림자만 다른 도형 둘·글자 둘은 세부를 끄면 한 카드씩', () => {

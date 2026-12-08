@@ -215,7 +215,7 @@ const LAYER_CSS = {
   b: 'width: 150px;\nheight: 50px;\nbackground: linear-gradient(180deg, #ff0000 0%, #0000ff 100%);',
   c: 'width: 150px;\nheight: 100px;\nbox-shadow: 0 4px 8px rgba(0, 0, 0, 0.4);',
   dHead: 'font-size: 16px;',
-  dTail: 'color: #333333;\ntext-align: center;\ntext-shadow: 0 4px 8px rgba(0, 0, 0, 0.4);\n/* 글자 테두리 2px #000000 — 표준 css 없음 */',
+  dTail: 'color: #333333;\ntext-align: center;\ntext-shadow: 0 4px 8px rgba(0, 0, 0, 0.4);', // 글자 획은 안 씀 (F53)
   e: 'width: 100px;\nheight: 50px;\nbackground-color: #3c3c3c;\nmix-blend-mode: multiply;',
 };
 
@@ -804,7 +804,7 @@ async function runCase(spec, report, save) {
       addCheck(c, 'A 둥근 사각형 → 배경·모서리·box-shadow·opacity 0.5', got.a === LAYER_CSS.a, { card: got.a });
       addCheck(c, 'B 그라디언트 → linear-gradient(180deg, …)', got.b === LAYER_CSS.b, { card: got.b });
       addCheck(c, 'C 이미지 → width·height·box-shadow (배경 없음)', got.c === LAYER_CSS.c, { card: got.c });
-      addCheck(c, 'D 가운데 글자 → … color · text-align · text-shadow · 글자 테두리 주석', !!got.d && got.d.startsWith(LAYER_CSS.dHead) && got.d.endsWith(LAYER_CSS.dTail), { card: got.d });
+      addCheck(c, 'D 가운데 글자 → … color · text-align · text-shadow (획 줄 없음, F53)', !!got.d && got.d.startsWith(LAYER_CSS.dHead) && got.d.endsWith(LAYER_CSS.dTail), { card: got.d });
       addCheck(c, 'E 곱하기 → mix-blend-mode: multiply', got.e === LAYER_CSS.e, { card: got.e });
       addCheck(c, '표준 css만 (벤더 접두어 없음, F49)', !/-webkit-|-moz-|-ms-/.test(all), null);
       addCheck(c, '카드 글자 전부 소문자', all === all.toLowerCase(), null);

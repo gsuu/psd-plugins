@@ -1,10 +1,10 @@
 // 레이어 속성 → CSS (F48·F49). 순수 함수 (포토샵 API 없음)
-// 읽는 것(읽기만): layerEffects(그림자·오버레이·획), adjustment(채우기 레이어의 단색·그라디언트), 불투명도·채우기 불투명도·혼합 모드(DOM 값),
+// 읽는 것(읽기만): layerEffects(그림자·오버레이), adjustment(채우기 레이어의 단색·그라디언트), 불투명도·채우기 불투명도·혼합 모드(DOM 값),
 // 문서의 전체 조명 각도(globalAngle). 키가 없거나 모양이 다르면 그 속성 줄만 없음 (오류 없이)
 // 표준 CSS만 (F49 "웹표준 속성으로"): 벤더 접두어 없음. 표준 속성이 없는 것은 주석 한 줄
 // 모든 px 값은 폰트처럼 ÷ 배율, 반올림 규칙도 같음. 기본값(0·1·normal·왼쪽 정렬)은 줄을 안 씀
 import { toPx } from './textkey.js';
-import { colorOf, pct, frameStroke, rnd, cssColor, len, formatBox } from './shapekey.js';
+import { colorOf, pct, rnd, cssColor, len, formatBox } from './shapekey.js';
 
 const isObj = v => !!v && typeof v === 'object';
 const num = v => (typeof v === 'number' && Number.isFinite(v) ? v : null);
@@ -102,12 +102,10 @@ export function layerProps(d, resolution = 72) {
   const raw = ok(effects) ? (isObj(effects.layerEffects) ? effects.layerEffects : effects) : null;
   const le = isObj(raw) && raw.masterFXSwitch !== false ? raw : null;
   const ga = globalOf(globalAngle);
-  let textStroke = null;
-  try { textStroke = le ? frameStroke(le, resolution) : null; } catch { textStroke = null; }
   return {
     opacity: pctOf(opacity), fillOpacity: pctOf(fillOpacity), blend: enumOf(mode),
     fill: fillOf(adjustment), overlay: le ? overlayOf(le) : null,
-    shadows: le ? shadowsOf(le, ga, resolution) : [], textStroke,
+    shadows: le ? shadowsOf(le, ga, resolution) : [],
   };
 }
 
@@ -186,7 +184,7 @@ export function alignOf(v) {
 
 // 글자 레이어 추가 줄 (기존 font-size … color 다음, 이 순서):
 //   text-align (가운데·오른쪽·양쪽만) / text-shadow (드롭 섀도만, spread 없음) /
-//   글자 획(레이어 스타일 획)은 표준 CSS가 없어 주석 (F49) / opacity (레이어 × 채우기)
+//   opacity (레이어 × 채우기). 글자 획(레이어 스타일 획)은 안 씀 (F53 "글자테두리는 패스")
 export function textLines(props, { align = null, scale = 1 } = {}) {
   const sc = scale || 1;
   const p = props || {};
@@ -195,7 +193,6 @@ export function textLines(props, { align = null, scale = 1 } = {}) {
   if (a) lines.push(`text-align: ${a};`);
   const drops = (p.shadows || []).filter(s => !s.inset);
   if (drops.length) lines.push(`text-shadow: ${drops.map(s => shadowText(s, sc, false)).join(', ')};`);
-  if (p.textStroke) lines.push(`/* 글자 테두리 ${len(p.textStroke.widthPx / sc)} ${cssColor(p.textStroke.color, p.textStroke.opacity ?? 100)} — 표준 css 없음 */`);
   const op = opacityLine(mul(p.opacity, p.fillOpacity));
   if (op) lines.push(op);
   return lines.map(l => l.toLowerCase());

@@ -130,7 +130,7 @@ describe('키가 없거나 이상하면 그 속성만 없음 (오류 없음)', (
     expect(css('shape', { effects: { _obj: 'error' }, adjustment: { _obj: 'error' }, opacity: 'x', mode: null })).toEqual(['width: 150px;', 'height: 80px;']);
     expect(css('shape', null, { bounds: null })).toEqual([]);
     expect(css('shape', {}, { bounds: B(0, 0, 0, 10) })).toEqual([]);
-    expect(layerProps(undefined)).toMatchObject({ shadows: [], fill: null, overlay: null, textStroke: null });
+    expect(layerProps(undefined)).toMatchObject({ shadows: [], fill: null, overlay: null });
   });
   it('상자 없이 box만 있으면 F37 줄만 (예전 박스와 같음)', () => {
     const box = { border: null, radii: [24, 24, 0, 0] };
@@ -152,11 +152,11 @@ describe('글자 레이어 추가 줄 (F48·F49)', () => {
       .toEqual([null, 'center', 'right', 'justify', 'justify', 'justify', 'justify', null, null]);
     expect(alignOf({ _enum: 'alignmentType', _value: 'center' })).toBe('center');
   });
-  it('text-shadow (드롭 섀도만, spread 없음), 글자 획은 표준 css가 없어 주석 (F49), opacity = 레이어 × 채우기', () => {
+  it('text-shadow (드롭 섀도만, spread 없음), 글자 획은 안 씀 (F53), opacity = 레이어 × 채우기', () => {
     const d = { effects: fx({ dropShadow: drop({ chokeMatte: pc(50) }), innerShadow: inner(),
       frameFX: { _obj: 'frameFX', enabled: true, present: true, paintType: { _enum: 'frameFill', _value: 'solidColor' }, size: px(4), color: rgb(0, 0, 0), opacity: pc(100) } }),
       opacity: 50, fillOpacity: 80 };
-    expect(tl(d, 'center')).toEqual(['text-align: center;', 'text-shadow: 0 4px 8px rgba(0, 0, 0, 0.4);', '/* 글자 테두리 2px #000000 — 표준 css 없음 */', 'opacity: 0.4;']);
+    expect(tl(d, 'center')).toEqual(['text-align: center;', 'text-shadow: 0 4px 8px rgba(0, 0, 0, 0.4);', 'opacity: 0.4;']);
   });
   it('벤더 접두어 없음 (-webkit- 등)', () => {
     const d = { effects: fx({ frameFX: { enabled: true, size: px(2), color: rgb(1, 1, 1) } }) };

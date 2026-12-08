@@ -42,7 +42,7 @@ export function weightOf(style) {
 //   line-height: {배율};                   (1.5처럼, F34. 자동 행간이면 줄 자체를 안 씀, F36)
 //   letter-spacing: {em}em;                (자간 0이면 줄 자체를 안 씀, F31)
 //   color: #RRGGBB;                        (F38, 색을 못 읽으면 줄을 안 씀. 색이 다르면 다른 카드)
-//   그다음 레이어 속성 (F48, layercss.textLines): text-align / text-shadow / 글자 테두리 주석(F49) / opacity
+//   그다음 레이어 속성 (F48, layercss.textLines): text-align / text-shadow / opacity (글자 획은 안 씀, F53)
 //   layer = 그 글자 레이어의 속성(layerProps), raw.align = 문단 정렬
 export function formatStyle(raw, scale = 1, { withFamily = false, layer = null } = {}) {
   const sc = scale || 1;
