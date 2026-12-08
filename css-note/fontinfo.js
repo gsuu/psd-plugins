@@ -305,6 +305,31 @@ function planCards(sections, { include = null, weights = null, canvasW, canvasH,
     }
     return { x: x0, y };
   };
+  // 일직선 연결선 (F55): 카드가 글자 가운데 높이(mid)를 덮게 (모서리 pad만큼 안쪽) 놓아서 연결선이 가로 한 줄이 되게.
+  //  그 높이 범위 안에서 위·아래로 비켜 보고, 안 되면 오른쪽으로. 연결선이 다른 카드를 지나가면 안 됨. 못 찾으면 null
+  const midOf = part => { const r = srcOf.get(part)[0].rect; return (r.top + r.bottom) / 2; };
+  const findStraight = (w, h, mid, y0, x0 = colX, maxRight = canvasW, avoidMemo = true) => {
+    const lo = Math.max(0, mid - h + pad), hi = Math.min(mid - pad, canvasH - h);
+    if (lo > hi) return null;
+    const pool = [...(avoidMemo ? occupied.filter(o => o.text !== false) : []), ...taken];
+    const overlaps = (o, x, y) => o.left < x + w + gap && o.right + gap > x && o.top < y + h + gap && o.bottom + gap > y;
+    const lineHit = x => taken.some(o => o.left < x && o.right > gx && o.top <= mid && o.bottom >= mid);
+    let x = x0;
+    for (let m = 0; m < 200; m++) {
+      if (lineHit(x)) return null; // 더 오른쪽도 같은 카드를 지나감
+      const near = pool.filter(o => o.left < x + w + gap && o.right + gap > x);
+      // 되도록 연결선이 카드 첫 줄 높이로 들어가게 (pref), 안 되면 그 근처로 비킴
+      const pref = Math.min(hi, Math.max(lo, mid - pad - lineHeight / 2));
+      const ys = [pref, ...near.flatMap(o => [o.bottom + gap, o.top - gap - h])]
+        .filter(y => y >= lo && y <= hi).sort((a, b) => Math.abs(a - pref) - Math.abs(b - pref));
+      for (const y of ys) if (!pool.some(o => overlaps(o, x, y))) return { x, y };
+      const rights = near.filter(o => o.top < hi + h + gap && o.bottom + gap > lo).map(o => o.right + gap).filter(v => v > x);
+      if (!rights.length) return null;
+      x = Math.min(...rights);
+      if (x + w > maxRight) return null;
+    }
+    return null;
+  };
   // 넘침 영역(F28): 원래 캔버스 오른쪽 + 40k부터. 캔버스 폭을 작게(F39): 한 열(폭 = 가장 넓은 카드)에 위에서부터 아래로 쌓음.
   // 카드는 y0 순서로 오므로 그 열 안에서 y0부터 빈 곳(앞 카드 아래). 캔버스 높이는 안 늘림: 바닥까지 차면 다음 열.
   // 열 50개가 다 차면 어쩔 수 없이 첫 열 아래로 (높이가 늘어남)
@@ -369,10 +394,22 @@ function planCards(sections, { include = null, weights = null, canvasW, canvasH,
   // 캔버스 안에 들어가는 빈 곳이 없으면 걸린 것 중 가장 먼저 끝나는 것 아래로 내려가서 다시
   // (피해야 할 것 = 메모 영역의 기존 레이어 + 앞에서 놓은 설명)
   for (const { part, y0 } of pending.sort((a, b) => a.y0 - b.y0 || a.order - b.order)) {
+    // F55: 먼저 일직선 자리 (메모 글자 피해서). 메모 영역이 카드보다 좁으면 넘침 영역에서. 없으면 예전처럼 (꺾인 선)
+    if (drawConnectors) {
+      const at = colX + part.width <= canvasW
+        ? findStraight(part.width, part.height, midOf(part), y0)
+        : findStraight(part.width, part.height, midOf(part), y0, overflowX, Infinity, false);
+      if (at) {
+        Object.assign(part, { x: at.x, y: at.y, textX: at.x + pad, textY: at.y + pad });
+        taken.push({ left: at.x, top: at.y, right: at.x + part.width, bottom: at.y + part.height });
+        continue;
+      }
+    }
     let { x, y } = findSpot(part.width, part.height, y0);
     // F28: 글자에서 FAR×배율보다 더 아래로 밀리면 넘침 영역에, 그 높이 그대로 (오른쪽으로 비켜 감)
     // 멀리 밀리면: 메모 글자와 겹쳐도 글자 옆에 (레이어를 끄면 되니까). 다른 설명과만 안 겹침
-    if (y - y0 > FAR * scale) ({ x, y } = findSpot(part.width, part.height, y0, colX, canvasW, false));
+    // F55: 그때도 일직선이 되면 메모 글자와 겹쳐도 일직선 자리
+    if (y - y0 > FAR * scale) ({ x, y } = (drawConnectors && findStraight(part.width, part.height, midOf(part), y0, colX, canvasW, false)) || findSpot(part.width, part.height, y0, colX, canvasW, false));
     // F41: 캔버스는 되도록 안 늘림 (큰 PSD에서 무거움). 메모 영역 폭에 카드가 들어가면 캔버스 안에만 둠:
     //   더 멀리 밀려도 연결선으로 잇고, 바닥을 넘으면 그 글자 높이(바닥에 맞춰)에 겹쳐 둠 (레이어를 끄면 되니까)
     // 메모 영역이 카드보다 좁을 때만(메모 공간 없는 시안) 예전처럼 넘침 영역(캔버스 오른쪽)

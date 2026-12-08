@@ -194,9 +194,9 @@ describe('카드 계획', () => {
     expect(c.roles).toEqual(STYLE.map(() => ({ role: 'style', key: STYLE.join('\n') })));
     expect(c.text).toBe(STYLE.join('\n'));
     expect(c.layerIds).toEqual([1]);
-    expect([c.x, c.y, c.height]).toEqual([830, 100, 5 * 42 + 64]);
+    expect([c.x, c.y, c.height]).toEqual([830, 67, 5 * 42 + 64]); // F55: 카드 첫 줄 가운데(67+32+21) = 글자 가운데(120) → 일직선
     expect(c.width).toBe(Math.ceil(wide(STYLE)) + 64);
-    expect([c.textX, c.textY]).toEqual([830 + 32, 100 + 32]);
+    expect([c.textX, c.textY]).toEqual([830 + 32, 67 + 32]);
     expect(p.format).toBe('card');
     expect(p.color).toEqual({ r: 34, g: 34, b: 34 });
     expect(CARD_TEXT_COLOR).toEqual(p.color);
@@ -264,16 +264,18 @@ describe('카드 계획', () => {
     expect([q.size, q.blocks[0].x]).toEqual([28, 1700 + 80]); // 1580~1700 폭에 카드가 안 들어가 넘침 (F41)
     expect(planFontInfo([sec('S', 0, [tx(1, B(0, 0, 9, 9), '가')])], { canvasW: 2000, canvasH: 500, contentRight: 100, scale: 1 }).size).toBe(28);
   });
-  it('위치: 첫 글자 위쪽 높이, designRight + 40k, 캔버스 안이면 안 늘림', () => {
+  it('위치: 글자 가운데 높이가 카드 안 (일직선, F55), designRight + 40k, 캔버스 안이면 안 늘림', () => {
     const p = planFontInfo([sec('S', 100, [tx(1, B(0, 100, 9, 120), '제목')])], base);
-    expect([p.blocks[0].x, p.blocks[0].y]).toEqual([830, 100]);
+    expect([p.blocks[0].x, p.blocks[0].y]).toEqual([830, 57]);
     expect(p.canvas).toEqual({ width: 1700, height: 3000 });
   });
-  it('캔버스를 넘을 때만 늘림 (오른쪽 + 40k, 아래 + 40k)', () => {
+  it('캔버스를 넘을 때만 늘림 (오른쪽 + 40k), 바닥 근처 글자는 카드를 위로 올려 캔버스 높이 그대로 (F55)', () => {
     const p = planFontInfo([sec('S', 2950, [tx(1, B(0, 2950, 9, 2960), '제목')])], { ...base, canvasW: 1000 });
     const b = p.blocks[0];
     expect(p.canvas.width).toBe(Math.ceil(b.x + b.width + 80));
-    expect(p.canvas.height).toBe(Math.ceil(b.y + b.height + 80));
+    expect(p.canvas.height).toBe(3000);
+    expect(b.y + b.height).toBeLessThanOrEqual(3000);
+    expect(b.connectors[0].line).toHaveLength(2);
   });
   it('글자 없으면 빈 계획', () => {
     const p = planFontInfo([], base);
@@ -288,7 +290,7 @@ describe('카드 계획', () => {
     const [a] = p.blocks[0].parts, [b] = p.blocks[1].parts;
     expect(overlap(a, b, 48)).toBe(false);
     const q = planFontInfo([sec('A', 100, [tx(1, B(0, 100, 9, 120), '제목')])], { ...base, canvasW: 2000, occupied: [{ left: 760, top: 0, right: 800, bottom: 900, text: true }] }).blocks[0];
-    expect([q.x, q.y]).toEqual([800 + 48, 100]);
+    expect([q.x, q.y]).toEqual([800 + 48, 57]);
   });
   it('카드끼리·메모 글자와 안 겹침, 문서 전체에서 위쪽 것부터 자리 잡음', () => {
     const occupied = [{ left: 800, top: 90, right: 1100, bottom: 200, text: true }];
@@ -305,10 +307,21 @@ describe('카드 계획', () => {
         for (const c of parts.slice(i + 1)) expect(overlap(a, c, 48)).toBe(false);
       }
       const [, a1] = p.blocks[0].parts, [b0] = p.blocks[1].parts;
-      expect(b0.y).toBe(990); // B(990)가 A의 둘째(1000)보다 먼저
+      expect(b0.y).toBe(947); // B(990)가 A의 둘째(1000)보다 먼저 (일직선: 가운데 1000 - 32 - 21)
       // 1700: 옆에 자리가 없어 B 아래로 밀림 — 캔버스는 안 늘림 (F41, 연결선으로 이음). 3000: 오른쪽 옆에
       if (canvasW === 1700) { expect(a1.x).toBe(830); expect(a1.y).toBeGreaterThan(1000); expect(p.canvas.width).toBe(1700); }
       else { expect(a1.y).toBe(1000); expect(a1.x).toBeLessThan(3000); }
+    }
+  });
+  it('가까운 두 글자도 카드를 위아래로 비켜서 둘 다 일직선 연결선, 안 겹침 (F55)', () => {
+    const secs = [sec('A', 100, [tx(1, B(0, 100, 300, 140), '위')]), sec('B', 400, [tx(2, B(0, 420, 300, 460), '아래', [other])])];
+    const p = planFontInfo(secs, base);
+    const [a] = p.blocks[0].parts, [b] = p.blocks[1].parts;
+    expect(overlap(a, b, 48)).toBe(false);
+    for (const bl of p.blocks) {
+      const [c] = bl.connectors;
+      expect(c.line).toHaveLength(2);
+      expect(c.line[0][1]).toBe(c.line[1][1]);
     }
   });
   it('한 스타일 글자가 300×배율 넘게 떨어지면 덩어리마다 카드 (F27)', () => {
@@ -316,7 +329,7 @@ describe('카드 계획', () => {
     const b = planFontInfo([sec('S', 0, ts)], base).blocks[0];
     expect(b.parts.map(x => x.lines)).toEqual([STYLE, STYLE]);
     expect(b.parts.map(x => x.layerIds)).toEqual([[1, 2, 3, 4, 5], [6, 7]]);
-    expect(b.parts.map(x => x.y)).toEqual([0, 601]);
+    expect(b.parts.map(x => x.y)).toEqual([0, 552]);
     expect(planFontInfo([sec('S', 0, [tx(1, B(10, 0, 300, 8), '가'), tx(2, B(10, 600, 300, 608), '나')])], base).blocks[0].parts).toHaveLength(1);
   });
   describe('연결선', () => {
@@ -363,11 +376,11 @@ describe('넘침 영역 (F28) + 메모 레이어와 겹침 허용 (F29)', () => 
   const one = [sec('S', 100, [tx(1, B(10, 100, 300, 140), '제목')])];
   it('메모 영역의 이미지·도형(text: false)은 안 피함', () => {
     const p = planFontInfo(one, { ...opts, occupied: [{ left: 760, top: 0, right: 1700, bottom: 2000, text: false }] });
-    expect([p.blocks[0].parts[0].x, p.blocks[0].parts[0].y]).toEqual([830, 100]);
+    expect([p.blocks[0].parts[0].x, p.blocks[0].parts[0].y]).toEqual([830, 67]);
   });
   it('메모 글자는 피하되, FAR×배율보다 더 밀리면 겹쳐도 글자 옆에 (캔버스 그대로)', () => {
     const p = planFontInfo(one, { ...opts, occupied: [{ left: 760, top: 0, right: 1700, bottom: 2000, text: true }] });
-    expect([p.blocks[0].parts[0].x, p.blocks[0].parts[0].y]).toEqual([830, 100]);
+    expect([p.blocks[0].parts[0].x, p.blocks[0].parts[0].y]).toEqual([830, 67]);
     expect(p.canvas).toEqual({ width: 1700, height: 3000 });
   });
   it('FAR×배율 안으로 밀리면 메모 글자를 피해서 아래로', () => {

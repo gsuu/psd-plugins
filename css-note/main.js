@@ -184,7 +184,14 @@ for (const r of WEIGHT_ROWS) {
   weightFields.set(r.key, field);
 }
 fillWeights();
-$('weights-toggle').addEventListener('click', () => { const box = $('weights'); box.style.display = box.style.display === 'none' ? '' : 'none'; });
+// UXP는 HTML의 style 속성을 style.display로 읽어 주지 않아 첫 클릭이 '숨기기'가 됐음 → 열림 상태를 변수로 들고 'block'/'none'을 직접
+let weightsOpen = false;
+$('weights').style.display = 'none';
+$('weights-toggle').addEventListener('click', () => {
+  weightsOpen = !weightsOpen;
+  $('weights').style.display = weightsOpen ? 'block' : 'none';
+  $('weights-toggle').textContent = weightsOpen ? '굵기 설정 닫기' : '굵기 설정';
+});
 $('weights-reset').addEventListener('click', () => { weights = { ...DEFAULT_WEIGHTS }; onWeightsChanged(); });
 $('insert').addEventListener('click', insert);
 $('clear').addEventListener('click', clear);
