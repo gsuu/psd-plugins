@@ -2,7 +2,7 @@
 // 포토샵 안에서 시험용 문서를 직접 만들고 → 진짜 readDoc / insertFontInfo / 실행 취소 / clearFontInfo를 돌려 →
 // 원래 레이어가 그대로인지 비교하고 → 문서는 저장하지 않고 닫은 뒤 → <홈>/Downloads/PSD Diff/selftest-report.json에 기록.
 // 모든 단계는 try/catch: 실패는 검사 항목에 적고 다음으로 넘어감. 어떤 파일에도 저장하지 않음.
-import { insertFontInfo, clearFontInfo, INSERT, CLEAR, describeFailure, styleText, escapeLog, dashLog, cardLog, lineLog, lastTiming, sizeLog } from './draw.js';
+import { insertFontInfo, clearFontInfo, clearSelected, INSERT, CLEAR, CLEAR_SEL, describeFailure, styleText, escapeLog, dashLog, cardLog, lineLog, lastTiming, sizeLog } from './draw.js';
 import { readOriginalSize, removeOriginalSize } from './xmp.js';
 import { readDoc, planOf, defaultScale, hasFont } from './read.js';
 import { infoFont, toPx, layerKind, autoLeadingRaw } from './textkey.js';
@@ -714,7 +714,54 @@ async function selectionCase(c, doc, orig) {
   const u = await undoOnce(doc);
   addCheck(c, '실행 취소 대상이 정보 넣기', u.undone === INSERT, u);
   equalCheck(c, '다시 넣기 실행 취소 한 번 → 그 전과 같음', snap2, await snapshot(doc));
-  // 5) 지우기 → 원래
+  // 5) 선택 지우기 (상품, 상단 카드 둘 있는 상태)
+  const sNow = await subs();
+  const goodsSub = sNow.find(x => x.src === ids.goods), topSub = sNow.find(x => x.src === ids.top);
+  // 5a) 선택 없음 → 아무것도 안 지움
+  await selectIds([]);
+  await ensureActive(doc);
+  let k = await clearSelected();
+  addCheck(c, '선택 지우기: 선택 없음 → -1, 그대로', k.removed === -1 && (await subs()).length === 2, { k });
+  // 5b) 상품 선택 → 상품 카드만
+  await selectIds([ids.goods]);
+  await ensureActive(doc);
+  k = await clearSelected();
+  const s5 = await subs();
+  addCheck(c, '선택 지우기: 상품 → 상품 카드만 지움, 상단 것 그대로', k.removed === 1 && !k.all && s5.length === 1 && s5[0].id === topSub?.id, { k, s5 });
+  addCheck(c, '선택 지우기: 사용자 선택 그대로', sameSet(activeIds(doc), [ids.goods]), { after: activeIds(doc) });
+  await untouched('선택 지우기 상품');
+  // 5c) 실행 취소 한 번 → 두 카드
+  await ensureActive(doc);
+  let u5 = await undoOnce(doc);
+  addCheck(c, '실행 취소 대상이 선택 정보 지우기', u5.undone === CLEAR_SEL, u5);
+  equalCheck(c, '선택 지우기 실행 취소 한 번 → 그 전과 같음', snap2, await snapshot(doc));
+  // 5d) 우리 그룹 안 카드 레이어(상단 하위 그룹 안)를 직접 선택 → 그 하위 그룹만
+  const snapD = await snapshot(doc);
+  const inTop = snapD.layers.find(l => l.parentId === topSub?.id);
+  if (inTop) {
+    await selectIds([inTop.id]);
+    await ensureActive(doc);
+    k = await clearSelected();
+    const s6 = await subs();
+    addCheck(c, '선택 지우기: 카드 직접 선택 → 그 하위 그룹만', k.removed === 1 && s6.length === 1 && s6[0].id === goodsSub?.id, { k, s6 });
+    await ensureActive(doc);
+    u5 = await undoOnce(doc);
+    equalCheck(c, '카드 직접 선택 지우기 실행 취소 → 그 전과 같음', snap2, await snapshot(doc));
+  } else addCheck(c, '선택 지우기: 상단 하위 그룹 안 레이어 찾기', false, { topSub });
+  // 5e) 원본 문서에 없는 글자(메모)만 선택 → 지울 것 없음
+  await selectIds([ids.note]);
+  await ensureActive(doc);
+  k = await clearSelected();
+  addCheck(c, '선택 지우기: 카드 없는 레이어 → 0, 그대로', k.removed === 0 && (await subs()).length === 2, { k });
+  // 5f) 상품 + 상단 선택 → 다 지워짐 → 전체 지우기와 같이 원래대로
+  await selectIds([ids.goods, ids.top]);
+  await ensureActive(doc);
+  k = await clearSelected();
+  addCheck(c, '선택 지우기: 둘 다 → all, 2개', k.removed === 2 && k.all === true, { k });
+  equalCheck(c, '선택 지우기로 다 지움 → 원래와 같음 (선택 빼고)', orig, await snapshot(doc));
+  // 5g) 실행 취소 → 두 카드, 6) 전체 지우기 → 원래
+  await ensureActive(doc);
+  await undoOnce(doc);
   const cleared = await clearFontInfo();
   addCheck(c, '지우기 반환값 true', cleared === true, { actual: cleared });
   equalCheck(c, '지우기 → 원래와 같음', orig, await snapshot(doc));

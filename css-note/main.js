@@ -1,6 +1,6 @@
 // 패널: 상태·배율·버튼 (카드 형식만, 2026-12-08)
 import { readDoc, planOf, defaultScale, hasFont } from './read.js';
-import { insertFontInfo, clearFontInfo, FAIL, ARTBOARD_FAIL, describeFailure, lastFailure } from './draw.js';
+import { insertFontInfo, clearFontInfo, clearSelected, FAIL, ARTBOARD_FAIL, describeFailure, lastFailure } from './draw.js';
 import { infoFont } from './textkey.js';
 import { WEIGHT_ROWS, DEFAULT_WEIGHTS, cleanWeights, setWeight } from './fontinfo.js';
 
@@ -16,6 +16,8 @@ const boxes = p => (p.layerCount > 0 ? ` · 레이어 ${p.layerCount}개` : '');
 const READ_FAIL = '글자 정보를 읽지 못했어요';
 const CLEARED = '정보를 지우고 캔버스를 원래 크기로 돌려놨어요';
 const NOTHING = '지울 정보가 없어요';
+const NOTHING_SEL = '선택한 레이어에 넣은 정보가 없어요';
+const CLEAR_FAIL = '정보를 지우지 못해 원래대로 되돌렸어요';
 const HINT = '레이어를 선택하고 [정보 넣기]를 눌러 주세요'; // 가볍게 (F47): 레이어를 클릭할 때마다 읽지 않음
 const NONE_ON = '넣을 정보를 하나 이상 켜 주세요'; // F52: 체크가 모두 꺼졌을 때
 
@@ -67,7 +69,7 @@ function replan() {
   cur.scale = s;
   setRadio('scale', s);
   cur.plan = planOf(cur.read, s, include, weights);
-  show('clear', cur.read.hasInfo);
+  show('clear', cur.read.hasInfo); show('clear-sel', cur.read.hasInfo);
   const n = (cur.read.selectedIds || []).length;
   show('insert', true);
   enable('insert', anyOn() && n > 0 && cur.plan.blocks.length > 0);
@@ -80,10 +82,10 @@ function replan() {
 // 가볍게 (F47): 문서를 읽지 않고 안내만. 배율은 파일 이름·폭으로만 (읽기 없음)
 function idle(text = null) {
   const doc = app.documents.length ? app.activeDocument : null;
-  if (!doc) { cur = null; show('insert', false); show('clear', false); setStatus(NO_DOC); return; }
+  if (!doc) { cur = null; show('insert', false); show('clear', false); show('clear-sel', false); setStatus(NO_DOC); return; }
   const r = { docId: doc.id, name: doc.name, width: Math.round(doc.width) };
   setRadio('scale', scaleFor(r));
-  show('insert', true); enable('insert', anyOn()); show('clear', true);
+  show('insert', true); enable('insert', anyOn()); show('clear', true); show('clear-sel', true);
   setStatus(text || (anyOn() ? HINT : NONE_ON));
 }
 
@@ -92,7 +94,7 @@ async function refresh({ light = false } = {}) {
   const my = ++seq;
   try {
     const doc = app.documents.length ? app.activeDocument : null;
-    if (!doc) { cur = null; show('insert', false); show('clear', false); setStatus(NO_DOC); return null; }
+    if (!doc) { cur = null; show('insert', false); show('clear', false); show('clear-sel', false); setStatus(NO_DOC); return null; }
     const read = await readDoc(doc, { light: light && cur && cur.read.docId === doc.id ? cur.read : null });
     if (my !== seq) return cur;
     cur = { read };
@@ -100,7 +102,7 @@ async function refresh({ light = false } = {}) {
     return cur;
   } catch (e) {
     console.error(e);
-    if (my === seq) { cur = null; show('insert', false); show('clear', false); setStatus(app.documents.length ? READ_FAIL : NO_DOC); }
+    if (my === seq) { cur = null; show('insert', false); show('clear', false); show('clear-sel', false); setStatus(app.documents.length ? READ_FAIL : NO_DOC); }
     return null;
   }
 }
@@ -131,7 +133,15 @@ const clear = once(async () => {
   try {
     const done = await clearFontInfo();
     idle(done ? CLEARED : NOTHING);
-  } catch (e) { console.error(e); idle(); }
+  } catch (e) { console.error(e); idle(CLEAR_FAIL); }
+});
+
+// 선택 지우기: 선택한 레이어의 카드만 (다 지워지면 전체 지우기와 같이 캔버스도 원래대로)
+const clearSel = once(async () => {
+  try {
+    const r = await clearSelected();
+    idle(r.removed < 0 ? NO_SEL : !r.removed ? NOTHING_SEL : r.all ? CLEARED : `선택한 레이어의 정보 ${r.removed}개를 지웠어요`);
+  } catch (e) { console.error(e); idle(CLEAR_FAIL); }
 });
 
 // 배율: 읽기 전에도 바꿀 수 있게 지금 문서 id로 기억 (넣기 때 다시 읽어도 유지)
@@ -178,6 +188,7 @@ $('weights-toggle').addEventListener('click', () => { const box = $('weights'); 
 $('weights-reset').addEventListener('click', () => { weights = { ...DEFAULT_WEIGHTS }; onWeightsChanged(); });
 $('insert').addEventListener('click', insert);
 $('clear').addEventListener('click', clear);
+$('clear-sel').addEventListener('click', clearSel);
 $('reload').addEventListener('click', () => { refresh(); });
 
 entrypoints.setup({ panels: { psdDiffPanel: { show: () => { idle(); } } } });

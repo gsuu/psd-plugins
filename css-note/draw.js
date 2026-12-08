@@ -13,6 +13,7 @@ const safeKind = l => { try { return l.kind; } catch { return null; } };
 const solid = c => { const s = new app.SolidColor(); s.rgb.red = c.r; s.rgb.green = c.g; s.rgb.blue = c.b; return s; };
 export const INSERT = '정보 넣기';
 export const CLEAR = '정보 지우기';
+export const CLEAR_SEL = '선택 정보 지우기';
 export const FAIL = '폰트 정보를 넣지 못해 원래대로 되돌렸어요';
 export const ARTBOARD_FAIL = '대지가 있는 문서는 아직 폰트 정보를 넣을 수 없어요';
 
@@ -217,6 +218,46 @@ const modal = (name, fn, docId = null) => {
     }
   }, { commandName: name });
 };
+
+// 선택 지우기: 지금 PSD에서 선택한 레이어의 카드(우리 그룹 안 하위 그룹)만 지움.
+//  하위 그룹 이름의 ·#id가 (선택한 레이어) 또는 (선택한 그룹 안 레이어)이면 지움.
+//  우리 그룹 안의 카드·하위 그룹을 직접 선택해도 그 하위 그룹을 지움. 우리 그룹 자체를 선택하면 전체.
+//  하위 그룹이 하나도 안 남으면 전체 지우기와 같이 (캔버스·XMP 원래대로). 원본 레이어는 건드리지 않음.
+//  반환: { removed, all } (선택 없음 → removed -1, 지울 것 없음 → removed 0)
+async function clearPicked(doc) {
+  const picked = safeList(() => Array.from(doc.activeLayers));
+  if (!picked.length) return { removed: -1, all: false };
+  const info = ours(doc)[0] || null;
+  if (!info) return { removed: 0, all: false };
+  // 우리 그룹 자체를 선택했으면 전체 지우기와 같음
+  if (picked.some(l => l.id === info.id)) { await clearOld(doc); return { removed: Array.from(info.layers || []).filter(l => kindOf(l) === 'group').length, all: true }; }
+  const groupsIn = Array.from(info.layers || []).filter(l => kindOf(l) === 'group');
+  const subs = groupsIn.filter(l => subGroupId(safeName(l)) != null);
+  const subIds = new Set(subs.map(l => l.id));
+  const targets = new Set(); // 원본 레이어 id (선택 + 선택한 그룹 안)
+  const direct = new Set(); // 우리 그룹 안에서 직접 고른 하위 그룹 id
+  for (const l of picked) {
+    // 우리 그룹 안이면 그 하위 그룹으로
+    let x = l, inOurs = false;
+    while (x) {
+      if (x.id === info.id) { inOurs = true; break; }
+      if (subIds.has(x.id)) { direct.add(x.id); inOurs = true; break; }
+      x = parentGroup(x);
+    }
+    if (inOurs) continue;
+    targets.add(l.id);
+    if (kindOf(l) === 'group') allIds(l.layers, targets);
+  }
+  const gone = subs.filter(l => direct.has(l.id) || targets.has(subGroupId(safeName(l))));
+  if (!gone.length) return { removed: 0, all: false };
+  if (gone.length === groupsIn.length) { await clearOld(doc); return { removed: gone.length, all: true }; }
+  const keep = picked.map(l => l.id);
+  await deleteOurs(doc, gone, 'clear picked');
+  await restoreSelection(doc, keep);
+  return { removed: gone.length, all: false };
+}
+const safeList = fn => { try { return fn() || []; } catch { return []; } };
+export const clearSelected = () => { sizeLog.length = 0; const t0 = Date.now(); return modal(CLEAR_SEL, clearPicked).then(r => { lastTiming.clearMs = Date.now() - t0; console.log(`선택 정보 지우기: ${lastTiming.clearMs}ms, ${r.removed}개`); return r; }); };
 
 export const clearFontInfo = () => { sizeLog.length = 0; const t0 = Date.now(); return modal(CLEAR, clearOld).then(r => { lastTiming.clearMs = Date.now() - t0; console.log(`정보 지우기: ${lastTiming.clearMs}ms`); return r; }); };
 
