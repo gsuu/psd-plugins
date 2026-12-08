@@ -161,3 +161,69 @@ TDD: 숫자 형식, 자동 행간, 자간 계산(2배), 색 대문자, 같은 �
 - 읽기: XMP → 예전 그룹 이름 → 숨긴 레이어. 우리 그룹이 있을 때만, 0 < 값 ≤ 지금 캔버스일 때만 믿음 (실행 취소로 XMP가 남아도 그룹이 없으면 무시)
 - [지우기]: 원래 크기로 캔버스 되돌리고, 우리 그룹 지우고, 우리 XMP 값만 지움 (실행 취소 한 번)
 - PSD Diff 코어(`fontInfoOriginalSize`)도 같은 순서로 읽음 (ag-psd `imageResources.xmpMetadata`)
+
+## 변경 (2026-12-08 레이어 속성 CSS)
+- 지수: "폰트 뿐만 아니라 해당 레이어의 속성값을 css로 변환하는걸 만들려면?" → B 선택: 지금처럼 PSD 안 카드로 (F48). 카드·배치·연결선·선택·쌓아 가기 규칙은 그대로
+- 지수: "웹표준 속성으로" (F49): 표준 CSS 속성만, 벤더 접두어 없음. 표준 속성이 없는 것은 주석 한 줄
+- 모두 소문자, px 값은 폰트처럼 ÷ 배율, 기본값은 줄을 안 씀. 순수 모듈 `font-info/layercss.js` (`layerProps`, `formatLayer`, `textLines`, `layerCss`)
+- 글자 레이어 (기존 줄 다음, 이 순서):
+  ```
+  text-align: center|right|justify;            ← 왼쪽이면 없음
+  text-shadow: Xpx Ypx Bpx 색;                 ← 드롭 섀도(여러 개면 쉼표). 안쪽 그림자는 글자에 표준 css가 없어 안 씀
+  /* 글자 테두리 2px #000000 — 표준 css 없음 */ ← 레이어 스타일 획 (F49: -webkit-text-stroke 안 씀)
+  opacity: 0.N;                                ← 레이어 × 채우기 불투명도, 1이면 없음
+  ```
+- 도형 (단색·그라디언트·패턴 채우기, 벡터 모양):
+  ```
+  width: Npx; height: Npx;                     ← boundsNoEffects
+  background-color: #hex;                      ← 단색 채우기 (채우기 불투명도 < 100이면 rgba). 색상 오버레이가 덮음(불투명도 < 100이면 채우기 색과 섞음)
+  background: linear-gradient(Ndeg, #hex p%, …); ← 그라디언트 채우기 / 그라디언트 오버레이. 방사형은 radial-gradient(circle, …), 각도형·반사형·다이아몬드는 주석
+  border / border-radius                       ← F37 그대로
+  box-shadow: Xpx Ypx Bpx [Spx] 색, inset …;   ← 드롭 섀도 먼저, 안쪽 그림자는 inset
+  opacity: 0.N;                                ← 배경을 적었으면 레이어 불투명도만 (채우기 불투명도는 배경 rgba에 이미 들어감, 두 번 곱하지 않음)
+  mix-blend-mode: multiply|screen|…;           ← normal·통과는 없음, 표준에 없는 모드(선형 번 등)는 주석
+  ```
+- 이미지 (픽셀·스마트 오브젝트 겉 레이어): width / height / border(레이어 스타일 획) / box-shadow / opacity(레이어 × 채우기) / mix-blend-mode. 배경 없음
+- 그림자 값: 빛 각도 a·거리 d → x = −cos(a)·d, y = sin(a)·d (전체 조명 사용이면 문서 globalAngle). blur = 크기, spread = 경계 감소 % × 크기 / 100. 색 + 효과 불투명도(< 100이면 rgba)
+- 그라디언트 각도: 포토샵(0° = 왼→오, 반시계) → CSS(0deg = 위로, 시계): css = 90 − ps, 반전이면 +180. 정지점 위치 = location / 4096, 투명도 정지점은 사이를 직선 보간
+- 건너뜀 (카드 없음, 오류 없음): 조정 레이어, 마스크, 필터, 스마트 오브젝트 안쪽. 읽지 못한 키는 그 줄만 없음
+- 같은 CSS → 한 카드 (덩어리 규칙 F27 그대로). 글자는 레이어 속성까지 같아야 같은 카드. 도형·이미지는 width·height가 들어가므로 크기가 같아야 같은 카드
+- 읽기 (읽기만, 원본은 안 바꿈): 글자는 textKey + layerEffects + 문서 globalAngle을 한 번의 batchPlay로(실패하면 textKey만). 도형은 AGMStrokeStyleInfo·keyOriginType·layerEffects·adjustment, 이미지는 layerEffects를 한 번의 batchPlay로(실패하면 F37 키만). 불투명도·채우기 불투명도·혼합 모드는 DOM 값(0~100, 이름 — batchPlay 값의 단위가 0~255일 수 있어서)
+- 패널: "선택한 레이어 n개 · 글자 스타일 m개[ · 레이어 k개] · {배율}배 시안으로 적어요" ("테두리 b개" 대신)
+- 자체 검사: 새 케이스 p-layer-css (2배 문서: 둥근 사각형 + 드롭 섀도 + 불투명도 50, 그라디언트 채우기, 픽셀 + 드롭 섀도, 가운데 글자 + 드롭 섀도 + 획, 곱하기 모양) — 카드 글자 정확히, 원본 그대로, 실행 취소 한 번, 지우기. 읽은 원래 값은 fixtureInfo.probe에. l-borders 기대값은 width·height부터로 바뀜(박스 D도 카드)
+- F51: 선택한 그룹 안의 이미지(픽셀·스마트 오브젝트)는 width·height 말고 적을 게 있을 때만 카드 (box-shadow, opacity ≠ 1, mix-blend-mode, border·border-radius, 주석). 직접 선택한 이미지는 늘 카드(width·height만이라도). 도형은 늘 카드. 자체 검사 l-borders 레이어 카드 수 7 → 4
+
+## 이름 변경: css-note (2026-12-08)
+- F50 (지수): 플러그인 이름 css-note. 폴더 `font-info/` → `css-note/`, manifest name·패널 이름 `css-note`, id `com.cttd.cssnote`, 0.7.0
+- 자체 검사판: id `com.cttd.cssnote.selftest`, 이름 `css-note 자체 검사`. 보고서 파일 이름·위치(SELFTEST_REPORT_DIR)는 그대로
+- 빌드 결과: `release/css-note/css-note.ccx`, `release/dev/css-note-selftest.ccx`
+- 그대로 둔 것: PSD 안 그룹 이름 `# 폰트 정보`, XMP 키 `psddiff:OriginalSize`, `shared/` 약속(PSD Diff 앱이 읽음), 패널 버튼 문구(정보 넣기 · 선택 지우기 · 전체 지우기)
+
+## 변경 (2026-12-08 넣을 정보 체크)
+- 지수: "도구에서 디자이너가 설정하게 해줘 폰트정보 박스정보 세부정보 이런식으로" (F52)
+- 패널: 1배/2배 아래 체크 셋 "폰트 정보", "박스 정보", "세부 정보". 기본 모두 켬, localStorage(`css-note.include`)에 기억. 모두 끄면 넣기 버튼을 누를 수 없고 "넣을 정보를 하나 이상 켜 주세요"
+- 종류: 폰트 = font-size, font-weight, line-height, letter-spacing, color, text-align / 박스 = width, height, background-color, background, border, border-radius / 세부 = box-shadow, text-shadow, opacity, mix-blend-mode, 모든 주석 줄
+- 거르기는 카드 묶기 전에 (`planFontInfo` 옵션 `include`, `lineCategory`, `filterCard`): 거른 CSS가 같으면 한 카드. 줄이 다 걸러진 레이어는 카드·연결선 없음. 그룹 안 이미지(F51)는 거른 뒤에도 width·height 말고 남는 줄이 있어야 카드
+- 상태 문구의 개수는 거른 계획 기준
+- 자체 검사: q-font-only (p-layer-css 문서, 폰트만) — box·detail 줄 없음, 글자 카드 하나
+
+## 변경 (2026-12-08 글자 획 빼기)
+- F53 (지수: "글자테두리는 패스"): 글자 레이어의 레이어 스타일 획은 아무 줄도 안 씀 (F49의 `/* 글자 테두리 … */` 주석 없앰). 도형·이미지의 획(border, F37)은 그대로
+
+## 변경 (2026-12-08 굵기 설정)
+- F54 (지수: 사이트마다 font-weight 숫자가 달라 "굵기 이름 → 숫자 매핑"): 패널 [굵기 설정]을 누르면 표가 열림
+- 표 아홉 줄: Thin 100, ExtraLight 200, Light 300, Regular 400, Medium 500, SemiBold 600, Bold 700, ExtraBold 800, Black 900. 별칭은 대표 줄로 (UltraLight → ExtraLight, Normal·Book·빈 이름 → Regular, DemiBold·Semi Bold → SemiBold, UltraBold·Heavy → ExtraBold). Italic·Oblique는 떼고 봄. 한글 굵기 이름은 지금 없음
+- 숫자 칸은 1~1000 정수만, 잘못 넣으면 전 값으로. [기본값으로]는 기본 표로. localStorage `css-note.weights`
+- 순수 함수: `formatStyle`/`planFontInfo`/`planOf` 옵션 `weights`, `weightOf(style, weights)`, `cleanWeights`, `setWeight`. 표에 없는 이름은 예전처럼 `font-weight: {이름};`
+- 바꾸면 계획만 다시 (문서는 안 읽음). 같은 숫자가 돼도 주석의 스타일 이름이 달라 카드는 따로
+- 자체 검사: a-plain에서 계획만 Bold → 650으로 다시 만들어 'font-weight: 700;'만 650으로 바뀌는지
+
+## 선택 지우기 (0.8.0)
+- 버튼: 정보 넣기 · 선택 지우기 · 전체 지우기
+- [선택 지우기]: 지금 PSD에서 선택한 레이어의 카드만 지움. 선택한 그룹 안 레이어의 카드도 같이. `# 폰트 정보` 안의 카드나 하위 그룹을 직접 선택해도 그 하위 그룹을 지움. `# 폰트 정보` 자체를 선택하면 전체
+- 카드가 하나도 안 남으면 [전체 지우기]와 같음 (캔버스·XMP 원래대로). 실행 취소 한 번, 원본 레이어·사용자 선택 그대로
+- 선택 없음 → "PSD에서 레이어를 먼저 선택해 주세요", 지울 카드 없음 → "선택한 레이어에 넣은 정보가 없어요"
+
+## 일직선 연결선 (0.8.2, F55)
+- 카드를 글자 가운데 높이가 카드 첫 줄에 오게 놓아 연결선이 가로 한 줄. 겹치면 위아래로 비키고, 그래도 안 되면 오른쪽 열로
+- 연결선이 다른 카드를 지나가야 하거나 자리가 없을 때만 예전처럼 꺾인 선(2구간)

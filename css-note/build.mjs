@@ -1,6 +1,7 @@
-// 플러그인 번들 → dist/ → release/PSD-Diff-photoshop.ccx
-// 개발용 자체 검사 빌드: node font-info/build.mjs --selftest
-//   → dist-selftest/ → release/PSD-Diff-photoshop-selftest.ccx (다른 id라 정식판과 따로 설치됨)
+// 플러그인 번들 → dist/ → release/css-note/css-note.ccx
+// 개발용 자체 검사 빌드: node css-note/build.mjs --selftest
+//   → dist-selftest/ → release/dev/css-note-selftest.ccx (다른 id라 정식판과 따로 설치됨)
+// 이름 변경 (F50, 2026-12-08): PSD Diff 플러그인 → css-note. PSD 안 그룹 이름 '# 폰트 정보'·XMP 키·shared/ 약속은 그대로
 import { build } from 'esbuild';
 import { cpSync, mkdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { execFileSync } from 'node:child_process';
@@ -11,7 +12,7 @@ const selftest = process.argv.includes('--selftest');
 const here = dirname(fileURLToPath(import.meta.url));
 const root = resolve(here, '..');
 const dist = resolve(here, selftest ? 'dist-selftest' : 'dist');
-const ccx = resolve(root, `release/PSD-Diff-photoshop${selftest ? '-selftest' : ''}.ccx`);
+const ccx = resolve(root, selftest ? 'release/dev/css-note-selftest.ccx' : 'release/css-note/css-note.ccx');
 const manifest = JSON.parse(readFileSync(resolve(here, 'manifest.json'), 'utf-8'));
 
 rmSync(dist, { recursive: true, force: true });
@@ -23,9 +24,9 @@ if (selftest) {
   // 정식 main.js + 자체 검사(버튼을 패널에 붙임). 정식 빌드에는 selftest.js가 들어가지 않음
   await build({ ...common, stdin: { contents: "import './main.js';\nimport './selftest.js';\n", resolveDir: here, sourcefile: 'selftest-entry.js' },
     define: { PSDDIFF_VERSION: JSON.stringify(`${manifest.version}-selftest`), SELFTEST_REPORT_DIR: JSON.stringify(process.env.SELFTEST_REPORT_DIR || '') } });
-  manifest.id = 'com.cttd.psddiff.selftest';
-  manifest.name = 'PSD Diff 자체 검사';
-  manifest.entrypoints = manifest.entrypoints.map(e => ({ ...e, label: { default: 'PSD Diff 자체 검사' } }));
+  manifest.id = 'com.cttd.cssnote.selftest';
+  manifest.name = 'css-note 자체 검사';
+  manifest.entrypoints = manifest.entrypoints.map(e => ({ ...e, label: { default: 'css-note 자체 검사' } }));
   // 보고서 파일(~/Downloads/PSD Diff)을 쓰려면 필요. 정식판에는 없음
   manifest.requiredPermissions = { ...(manifest.requiredPermissions || {}), localFileSystem: 'fullAccess' };
 } else {

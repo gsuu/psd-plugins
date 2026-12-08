@@ -11,8 +11,9 @@ const rgb = c => ({ _obj: 'RGBColor', red: c.r, grain: c.g, blue: c.b });
 const safeName = l => { try { return l.name; } catch { return '?'; } };
 const safeKind = l => { try { return l.kind; } catch { return null; } };
 const solid = c => { const s = new app.SolidColor(); s.rgb.red = c.r; s.rgb.green = c.g; s.rgb.blue = c.b; return s; };
-export const INSERT = '폰트 정보 넣기';
-export const CLEAR = '폰트 정보 지우기';
+export const INSERT = '정보 넣기';
+export const CLEAR = '정보 지우기';
+export const CLEAR_SEL = '선택 정보 지우기';
 export const FAIL = '폰트 정보를 넣지 못해 원래대로 되돌렸어요';
 export const ARTBOARD_FAIL = '대지가 있는 문서는 아직 폰트 정보를 넣을 수 없어요';
 
@@ -218,7 +219,62 @@ const modal = (name, fn, docId = null) => {
   }, { commandName: name });
 };
 
-export const clearFontInfo = () => { sizeLog.length = 0; const t0 = Date.now(); return modal(CLEAR, clearOld).then(r => { lastTiming.clearMs = Date.now() - t0; console.log(`폰트 정보 지우기: ${lastTiming.clearMs}ms`); return r; }); };
+// 선택 지우기: 지금 PSD에서 선택한 레이어의 카드(우리 그룹 안 하위 그룹)만 지움.
+//  하위 그룹 이름의 ·#id가 (선택한 레이어) 또는 (선택한 그룹 안 레이어)이면 지움.
+//  우리 그룹 안의 카드·하위 그룹을 직접 선택해도 그 하위 그룹을 지움. 우리 그룹 자체를 선택하면 전체.
+//  하위 그룹이 하나도 안 남으면 전체 지우기와 같이 (캔버스·XMP 원래대로). 원본 레이어는 건드리지 않음.
+//  반환: { removed, all } (선택 없음 → removed -1, 지울 것 없음 → removed 0)
+// 무엇을 지울지만 계산 (문서는 안 바꿈): { picked, groupsIn, gone, whole }. 선택 없음 → null
+function pickGone(doc) {
+  const picked = safeList(() => Array.from(doc.activeLayers));
+  if (!picked.length) return null;
+  const info = ours(doc)[0] || null;
+  if (!info) return { picked, groupsIn: [], gone: [], whole: false };
+  const groupsIn = Array.from(info.layers || []).filter(l => kindOf(l) === 'group');
+  // 우리 그룹 자체를 선택했으면 전체 지우기와 같음
+  if (picked.some(l => l.id === info.id)) return { picked, groupsIn, gone: groupsIn, whole: true };
+  const inIds = new Set(groupsIn.map(l => l.id)); // 직접 고른 것: 예전(·#id 없는) 하위 그룹도
+  const targets = new Set(); // 원본 레이어 id (선택 + 선택한 그룹 안)
+  const direct = new Set(); // 우리 그룹 안에서 직접 고른 하위 그룹 id
+  for (const l of picked) {
+    let x = l, inOurs = false;
+    while (x) {
+      if (x.id === info.id) { inOurs = true; break; }
+      if (inIds.has(x.id)) { direct.add(x.id); inOurs = true; break; }
+      x = parentGroup(x);
+    }
+    if (inOurs) continue;
+    targets.add(l.id);
+    if (kindOf(l) === 'group') allIds(l.layers, targets);
+  }
+  const gone = groupsIn.filter(l => direct.has(l.id) || targets.has(subGroupId(safeName(l))));
+  return { picked, groupsIn, gone, whole: false };
+}
+async function clearPicked(doc) {
+  const p = pickGone(doc);
+  if (!p) return { removed: -1, all: false };
+  if (!p.gone.length) return { removed: 0, all: false };
+  const keep = p.picked.map(l => l.id);
+  const all = p.whole || p.gone.length === p.groupsIn.length;
+  if (all) await clearOld(doc); else await deleteOurs(doc, p.gone, 'clear picked');
+  // 사용자 선택 그대로. 고른 것이 다 지워졌으면 선택 없음 (원본 레이어가 저절로 선택되지 않게)
+  const live = allIds(doc.layers);
+  if (keep.some(id => live.has(id))) await restoreSelection(doc, keep); else await selectNone();
+  return { removed: p.gone.length, all };
+}
+const safeList = fn => { try { return fn() || []; } catch { return []; } };
+// 지울 것이 없으면 실행 취소 기록 없이 바로 끝냄
+export const clearSelected = () => {
+  const doc = app.documents.length ? app.activeDocument : null;
+  const p = doc ? pickGone(doc) : null;
+  if (doc && !p) return Promise.resolve({ removed: -1, all: false });
+  if (doc && !p.gone.length) return Promise.resolve({ removed: 0, all: false });
+  sizeLog.length = 0;
+  const t0 = Date.now();
+  return modal(CLEAR_SEL, clearPicked).then(r => { lastTiming.clearMs = Date.now() - t0; console.log(`선택 정보 지우기: ${lastTiming.clearMs}ms, ${r.removed}개`); return r; });
+};
+
+export const clearFontInfo = () => { sizeLog.length = 0; const t0 = Date.now(); return modal(CLEAR, clearOld).then(r => { lastTiming.clearMs = Date.now() - t0; console.log(`정보 지우기: ${lastTiming.clearMs}ms`); return r; }); };
 
 // 글자 레이어의 첫 구간 스타일 (단위 그대로)
 async function textStyleOf(doc, id) {
@@ -640,7 +696,7 @@ export const insertFontInfo = (plan, fontName, docId, { selection = null } = {})
           for (let i = 0; i < c.line.length - 1; i++) parts.push(await line(`${c.n} 연결선`, c.line[i], c.line[i + 1], `${step} line${i}`));
           lineLog.push({ step, route: 'segments', segments: c.line.length - 1, error: pathState.why });
         }
-        parts.push(await dot(`${c.n} 점`, c.dot, `${step} dot`));
+        if (c.dot) parts.push(await dot(`${c.n} 점`, c.dot, `${step} dot`)); // F47: 지금 계획에는 점 없음
       }
       all.push({ name: subGroupName(b.name, b.sourceId), parts });
     }
@@ -662,7 +718,7 @@ export const insertFontInfo = (plan, fontName, docId, { selection = null } = {})
     mark('done');
     lastTiming.insertMs = Date.now() - t0;
     lastTiming.layers = made.size;
-    console.log(`폰트 정보 넣기: ${lastTiming.insertMs}ms, 레이어 ${made.size}개`);
+    console.log(`정보 넣기: ${lastTiming.insertMs}ms, 레이어 ${made.size}개`);
     return plan.blocks.length;
   }, docId);
 };

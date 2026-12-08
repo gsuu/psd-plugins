@@ -1,6 +1,7 @@
 // 열린 문서 읽기: 레이어 트리 + 글자 스타일(batchPlay get textKey). 아무것도 바꾸지 않음
 import { stylesFromTextKey, contentRightOf, layerKind } from './textkey.js';
 import { boxFromDescriptors } from './shapekey.js';
+import { layerProps } from './layercss.js';
 import { sectionsOfSelection, subGroupId, planFontInfo, isInfoGroup, designRightOf, occupiedOf } from './fontinfo.js';
 import { storedSize } from './draw.js';
 import { isMobilePsd } from '../shared/contract.js';
@@ -29,9 +30,12 @@ export async function readDoc(doc, { light = null } = {}) {
   const t0 = Date.now();
   const timing = {};
   const texts = [];
-  const shapes = []; // 테두리·모서리를 읽어 볼 레이어 (F37): 보이는 픽셀·모양(채우기) 레이어
+  const shapes = []; // 속성을 읽어 볼 레이어 (F37 테두리, F48 CSS): 보이는 픽셀·스마트 오브젝트·모양(채우기) 레이어
   const K = constants.LayerKind || {};
-  const boxKinds = [K.NORMAL, K.SOLIDFILL, K.GRADIENTFILL, K.PATTERNFILL].filter(v => v != null);
+  // 이미지(pixel): 픽셀·스마트 오브젝트(겉 레이어만, 안은 안 봄). 모양(shape): 단색·그라디언트·패턴 채우기(벡터 모양 포함). 조정 레이어 등은 건너뜀
+  const pixelKinds = [K.NORMAL, K.SMARTOBJECT].filter(v => v != null);
+  const boxKinds = [...pixelKinds, K.SOLIDFILL, K.GRADIENTFILL, K.PATTERNFILL].filter(v => v != null);
+  const dom = new Map(); // node → DOM 불투명도·혼합 모드 (F48, 선택한 것만 읽음)
   const active = safe(() => Array.from(doc.activeLayers).map(l => l.id), []) || [];
   const sel = new Set(active);
   const found = new Set(); // 우리 그룹 밖에서 찾은 선택
@@ -51,10 +55,16 @@ export async function readDoc(doc, { light = null } = {}) {
     if (sel.has(l.id)) found.add(l.id);
     if (group) node.children = walk(l.layers, shown && node.visible, false, mineSel);
     if (!mineSel) return node; // 선택 밖: 트리(시안 끝·메모 영역 계산용)만
-    if (node.kind === 'text' && shown && node.visible) texts.push(node);
+    if (node.kind === 'text' && shown && node.visible) {
+      texts.push(node);
+      dom.set(node, { opacity: safe(() => l.opacity), fillOpacity: safe(() => l.fillOpacity) });
+    }
     if (node.kind === 'layer' && shown && node.visible && !node.background && node.bounds) {
       const k = safe(() => l.kind);
-      if (boxKinds.includes(k)) shapes.push({ node, pixel: k === K.NORMAL });
+      if (boxKinds.includes(k)) {
+        shapes.push({ node, pixel: pixelKinds.includes(k) });
+        dom.set(node, { opacity: safe(() => l.opacity), fillOpacity: safe(() => l.fillOpacity), mode: safe(() => l.blendMode) });
+      }
     }
     return node;
   });
@@ -80,9 +90,23 @@ export async function readDoc(doc, { light = null } = {}) {
   }
   timing.walkMs = Date.now() - t0;
   const resolution = safe(() => doc.resolution, 72) || 72;
+  let globalAngle = null; // 문서 전체 조명 각도 (그림자 각도, F48)
   if (texts.length) {
-    const res = await action.batchPlay(texts.map(t => ({ _obj: 'get', _target: [{ _property: 'textKey' }, { _ref: 'layer', _id: t.id }, { _ref: 'document', _id: doc.id }] })), {});
+    // 한 번에 (F48): 글자마다 textKey + layerEffects, 끝에 문서 전체 조명 각도. 실패하면 textKey만 다시 (예전처럼)
+    const get = (p, id) => ({ _obj: 'get', _target: [{ _property: p }, { _ref: 'layer', _id: id }, { _ref: 'document', _id: doc.id }] });
+    let res = null, fx = null;
+    try {
+      const all = await action.batchPlay([...texts.flatMap(t => [get('textKey', t.id), get('layerEffects', t.id)]), globalAngleReq(doc)], {});
+      res = texts.map((t, i) => all?.[2 * i]);
+      fx = texts.map((t, i) => all?.[2 * i + 1]);
+      globalAngle = all?.[2 * texts.length] ?? null;
+    } catch (e) {
+      console.error(e);
+      res = await action.batchPlay(texts.map(t => get('textKey', t.id)), {});
+    }
     texts.forEach((t, i) => {
+      // 글자 레이어 속성 (F48): 그림자·획·불투명도. 못 읽은 것은 줄이 없음
+      t.props = layerProps({ effects: fx?.[i] ?? null, ...dom.get(t), globalAngle }, resolution);
       const r = res?.[i];
       t.styles = r && r._obj !== 'error' ? stylesFromTextKey(r.textKey, { resolution, lookup: ps => fontMap().get(ps) || null }) : [];
       const c = r && r._obj !== 'error' ? r.textKey?.textKey : null; // 글자 내용
@@ -91,7 +115,7 @@ export async function readDoc(doc, { light = null } = {}) {
   }
   timing.textMs = Date.now() - t0 - timing.walkMs;
   const tb = Date.now();
-  if (shapes.length) await readBoxes(doc, shapes, resolution);
+  if (shapes.length) await readBoxes(doc, shapes, resolution, dom, globalAngle);
   timing.boxMs = Date.now() - tb;
   timing.boxLayers = shapes.length;
   timing.texts = texts.length;
@@ -108,7 +132,7 @@ export async function readDoc(doc, { light = null } = {}) {
   const designRight = designRightOf(tree, size.width);
   const hasArtboard = await hasArtboardOf(tree.filter(n => n.kind === 'group'));
   timing.totalMs = Date.now() - t0;
-  console.log(`폰트 정보 읽기: ${timing.totalMs}ms (레이어 ${timing.walkMs}, 글자 ${timing.textMs} / ${texts.length}개, 테두리 ${timing.boxMs} / ${timing.boxLayers}개)`);
+  console.log(`폰트 정보 읽기: ${timing.totalMs}ms (레이어 ${timing.walkMs}, 글자 ${timing.textMs} / ${texts.length}개, 레이어 ${timing.boxMs} / ${timing.boxLayers}개)`);
   return { timing, hasArtboard, docId: doc.id, name: doc.name, ...size, resolution, tree, selTree: null, contentRight, designRight,
     occupied: occupiedOf(tree, Math.min(designRight ?? contentRight, size.width), size.width, size.height), hasInfo: !!info, sizeFrom: stored ? stored.from : null,
     selectedIds: active.filter(id => found.has(id)), infoSubs };
@@ -133,21 +157,37 @@ function infoSubsOf(g) {
   return out;
 }
 
-// 테두리·모서리 (F37, 읽기만): 모양(채우기) 레이어는 모양 획·라이브 모양 모서리·레이어 스타일을 get,
-// 픽셀 레이어는 레이어 스타일만 (획·모서리가 없으니, F39). 실패하거나 키가 없으면 그 레이어는 박스 아님 (오류 없이 건너뜀)
-const SHAPE_PROPS = ['AGMStrokeStyleInfo', 'keyOriginType', 'layerEffects'];
+// 문서 전체 조명 각도 get (읽기만)
+const globalAngleReq = doc => ({ _obj: 'get', _target: [{ _property: 'globalAngle' }, { _ref: 'document', _id: doc.id }] });
+
+// 테두리·모서리 (F37) + 레이어 속성 CSS (F48), 읽기만, 한 번의 batchPlay:
+// 모양(채우기) 레이어는 모양 획·라이브 모양 모서리·레이어 스타일·채우기 내용(adjustment)을 get,
+// 이미지(픽셀·스마트 오브젝트)는 레이어 스타일만. 불투명도·채우기 불투명도·혼합 모드는 DOM 값(0~100, 이름)으로.
+// 실패하면 F37 키만으로 한 번 더. 키가 없는 속성은 줄이 없음 (오류 없이 건너뜀)
+const SHAPE_PROPS = ['AGMStrokeStyleInfo', 'keyOriginType', 'layerEffects', 'adjustment'];
 const PIXEL_PROPS = ['layerEffects'];
-async function readBoxes(doc, shapes, resolution) {
-  const reqs = shapes.flatMap(({ node, pixel }) => (pixel ? PIXEL_PROPS : SHAPE_PROPS).map(p => ({ node, p })));
-  let res = [];
-  try {
-    res = await action.batchPlay(reqs.map(({ node, p }) => ({ _obj: 'get', _target: [{ _property: p }, { _ref: 'layer', _id: node.id }, { _ref: 'document', _id: doc.id }] })), {});
-  } catch (e) { console.error(e); return; }
-  const got = new Map(); // node → { prop: 결과 }
-  reqs.forEach(({ node, p }, i) => { const r = res?.[i]; if (!got.has(node)) got.set(node, {}); got.get(node)[p] = r && r._obj !== 'error' ? r : null; });
-  for (const [node, d] of got) {
+const OLD_SHAPE_PROPS = ['AGMStrokeStyleInfo', 'keyOriginType', 'layerEffects'];
+async function readBoxes(doc, shapes, resolution, dom = new Map(), globalAngle = null) {
+  const run = async props => {
+    const reqs = shapes.flatMap(({ node, pixel }) => (pixel ? PIXEL_PROPS : props).map(p => ({ node, p })));
+    const res = await action.batchPlay([...reqs.map(({ node, p }) => ({ _obj: 'get', _target: [{ _property: p }, { _ref: 'layer', _id: node.id }, { _ref: 'document', _id: doc.id }] })),
+      ...(globalAngle == null ? [globalAngleReq(doc)] : [])], {});
+    return { reqs, res };
+  };
+  let out = null;
+  try { out = await run(SHAPE_PROPS); } catch (e) {
+    console.error(e);
+    try { out = await run(OLD_SHAPE_PROPS); } catch (e2) { console.error(e2); return; }
+  }
+  const { reqs, res } = out;
+  const ga = globalAngle ?? res?.[reqs.length] ?? null;
+  const got = new Map(shapes.map(({ node }) => [node, {}])); // node → { prop: 결과 }
+  reqs.forEach(({ node, p }, i) => { const r = res?.[i]; got.get(node)[p] = r && r._obj !== 'error' ? r : null; });
+  for (const { node, pixel } of shapes) {
+    const d = got.get(node);
     const box = boxFromDescriptors({ stroke: d.AGMStrokeStyleInfo ?? null, origin: d.keyOriginType ?? null, effects: d.layerEffects ?? null }, resolution);
     if (box) node.box = box;
+    node.css = { kind: pixel ? 'pixel' : 'shape', props: layerProps({ effects: d.layerEffects ?? null, adjustment: d.adjustment ?? null, ...dom.get(node), globalAngle: ga }, resolution) };
   }
 }
 
@@ -163,12 +203,13 @@ async function hasArtboardOf(groups) {
 export const defaultScale = r => (isMobilePsd(r.name, r.width) ? 2 : 1);
 
 // 카드 형식만 (2026-12-08). 선택한 레이어만 (F42): 선택마다 구역, 이미 있는 카드는 피함 (다시 넣는 레이어의 카드는 바뀌니 빼고)
-export function planOf(r, scale) {
+// include (F52): 패널에서 켠 정보 { font, box, detail } — 없으면 전부. weights (F54): 굵기 표 — 없으면 기본
+export function planOf(r, scale, include = null, weights = null) {
   const sections = sectionsOfSelection(r.selTree || r.tree, r.selectedIds || []);
   const again = new Set(sections.map(s => s.sourceId));
   const taken = (r.infoSubs || []).filter(g => !again.has(g.sourceId)).flatMap(g => g.rects);
   return planFontInfo(sections, {
     canvasW: r.width, canvasH: r.height, contentRight: r.contentRight, designWidth: r.width, scale,
-    designRight: r.designRight, occupied: r.occupied, connectors: !r.hasArtboard, taken,
+    designRight: r.designRight, occupied: r.occupied, connectors: !r.hasArtboard, taken, include, weights,
   });
 }

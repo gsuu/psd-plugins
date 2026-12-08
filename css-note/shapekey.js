@@ -7,13 +7,13 @@ const isObj = v => !!v && typeof v === 'object';
 const num0 = v => (typeof v === 'number' && Number.isFinite(v) ? v : null);
 
 // RGBColor(초록은 grain) / 회색(gray %). 그 밖은 null
-function colorOf(c) {
+export function colorOf(c) {
   if (!isObj(c)) return null;
   if (typeof c.red === 'number') return { r: c.red, g: c.grain ?? c.green ?? 0, b: c.blue ?? 0 };
   if (typeof c.gray === 'number') { const v = 255 * (1 - c.gray / 100); return { r: v, g: v, b: v }; }
   return null;
 }
-const pct = v => (isObj(v) ? num0(v._value) : num0(v));
+export const pct = v => (isObj(v) ? num0(v._value) : num0(v));
 
 // 모양 레이어 획: 켜져 있고 굵기·색이 있을 때만
 function shapeStroke(st, resolution) {
@@ -26,7 +26,7 @@ function shapeStroke(st, resolution) {
 }
 
 // 레이어 스타일 획(frameFX): 효과 전체가 켜져 있고(masterFXSwitch), 그 획이 켜져 있고, 단색일 때만
-function frameStroke(effects, resolution) {
+export function frameStroke(effects, resolution) {
   const le = isObj(effects?.layerEffects) ? effects.layerEffects : effects;
   if (!isObj(le) || le.masterFXSwitch === false) return null;
   const list = [le.frameFX, ...(Array.isArray(le.frameFXMulti) ? le.frameFXMulti : [])].filter(isObj);
@@ -64,16 +64,16 @@ export function boxFromDescriptors(d, resolution = 72) {
 }
 
 // 대칭 반올림, 끝의 0 없앰 (폰트와 같은 규칙)
-const rnd = (v, d) => {
+export const rnd = (v, d) => {
   const f = 10 ** d;
   const r = (v < 0 ? -1 : 1) * Math.round(Math.abs(v) * f + 1e-9) / f;
   return String(r === 0 ? 0 : r);
 };
 const hex2 = n => Math.max(0, Math.min(255, Math.round(n))).toString(16).padStart(2, '0');
-const cssColor = (c, op) => (op < 100
+export const cssColor = (c, op) => (op < 100
   ? `rgba(${Math.round(c.r)}, ${Math.round(c.g)}, ${Math.round(c.b)}, ${rnd(op / 100, 2)})`
   : `#${hex2(c.r)}${hex2(c.g)}${hex2(c.b)}`.toLowerCase());
-const len = v => (rnd(v, 1) === '0' ? '0' : `${rnd(v, 1)}px`);
+export const len = v => (rnd(v, 1) === '0' ? '0' : `${rnd(v, 1)}px`);
 
 // 박스 → 카드 글자 (CSS). 2배 시안(scale 2)은 절반 값
 //   border: {px}px solid|dashed #RRGGBB;   (투명도가 있으면 rgba)

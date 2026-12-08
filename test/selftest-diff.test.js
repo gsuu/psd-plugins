@@ -1,5 +1,5 @@
 import { describe, it, expect } from 'vitest';
-import { diffSnapshots, oursIds, oursGroups, insideOurs, firstDiffs, normalize, sameText } from '../font-info/selftest-diff.js';
+import { diffSnapshots, oursIds, oursGroups, insideOurs, firstDiffs, normalize, sameText } from '../css-note/selftest-diff.js';
 
 const B = (left, top, right, bottom) => ({ left, top, right, bottom });
 const layer = (id, name, extra = {}) => ({ id, name, kind: 'pixel', visible: true, opacity: 100, blendMode: 'normal', parentId: null, index: 0,

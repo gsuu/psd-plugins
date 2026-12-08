@@ -1,5 +1,6 @@
 // 문서 읽기용 순수 함수: batchPlay textKey 설명 → fontinfo.js의 raw 스타일, 메모 열 기준 (포토샵 API 없음)
 import { isInfoGroup } from './fontinfo.js';
+import { alignOf } from './layercss.js';
 
 // 단위 값 → px. pointsUnit(또는 단위 없는 숫자)은 해상도로 환산, pixelsUnit은 그대로
 export function toPx(v, resolution = 72) {
@@ -30,6 +31,10 @@ const paraAt = (paras, from) => (paras || []).find(r => from >= (r.from ?? 0) &&
 function autoPctAt(paras, from) {
   const ps = paraAt(paras, from)?.paragraphStyle || {};
   return pctOf(ps.autoLeadingPercentage) ?? pctOf(ps.baseParentStyle?.autoLeadingPercentage) ?? 120;
+}
+function alignAt(paras, from) {
+  const ps = paraAt(paras, from)?.paragraphStyle || {};
+  return alignOf(ps.align ?? ps.baseParentStyle?.align) ?? undefined;
 }
 // 진단용: 문단마다 자동 행간 원래 값 (자체 값, 기본 스타일 값, 읽은 %)
 export function autoLeadingRaw(tk) {
@@ -70,6 +75,8 @@ export function stylesFromTextKey(tk, { resolution = 72, lookup = () => null } =
       autoLeadingPct: autoPctAt(tk.paragraphStyleRange, r.from ?? 0),
       tracking: typeof s.tracking === 'number' ? s.tracking : 0,
       color: colorOf(s.color),
+      // 문단 정렬 (F48): 가운데·오른쪽·양쪽만 값, 왼쪽·모름은 undefined (raw 비교·JSON에서 빠짐)
+      align: alignAt(tk.paragraphStyleRange, r.from ?? 0),
     };
     const key = JSON.stringify(raw);
     if (!seen.has(key)) { seen.add(key); out.push(raw); }
