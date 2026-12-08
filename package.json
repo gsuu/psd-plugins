@@ -1,0 +1,15 @@
+{
+  "name": "psd-plugins",
+  "version": "0.5.0",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "test": "vitest run",
+    "build": "node font-info/build.mjs",
+    "build:selftest": "node font-info/build.mjs --selftest"
+  },
+  "devDependencies": {
+    "esbuild": "^0.28.2",
+    "vitest": "^5.1.2"
+  }
+}

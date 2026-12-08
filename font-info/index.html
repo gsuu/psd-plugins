@@ -1,0 +1,27 @@
+<!doctype html>
+<html>
+<head>
+<style>
+  body { color: var(--uxp-host-text-color); font-size: 12px; padding: 8px; overflow-y: auto; }
+  p { margin: 0 0 8px; line-height: 1.5; }
+  .opt { margin-bottom: 6px; }
+  .row { display: flex; flex-wrap: wrap; margin-top: 4px; margin-bottom: 8px; }
+  .row sp-button { margin: 0 6px 6px 0; }
+</style>
+</head>
+<body>
+  <p id="status"></p>
+  <div class="opt">
+    <sp-radio-group id="scale">
+      <sp-radio value="1">1배</sp-radio>
+      <sp-radio value="2">2배</sp-radio>
+    </sp-radio-group>
+  </div>
+  <div class="row">
+    <sp-button id="insert">폰트 정보 넣기</sp-button>
+    <sp-button id="clear" variant="secondary">폰트 정보 지우기</sp-button>
+    <sp-button id="reload" variant="secondary">새로 읽기</sp-button>
+  </div>
+  <script src="main.js"></script>
+</body>
+</html>

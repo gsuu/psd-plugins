@@ -1,0 +1,174 @@
+// 열린 문서 읽기: 레이어 트리 + 글자 스타일(batchPlay get textKey). 아무것도 바꾸지 않음
+import { stylesFromTextKey, contentRightOf, layerKind } from './textkey.js';
+import { boxFromDescriptors } from './shapekey.js';
+import { sectionsOfSelection, subGroupId, planFontInfo, isInfoGroup, designRightOf, occupiedOf } from './fontinfo.js';
+import { storedSize } from './draw.js';
+import { isMobilePsd } from '../shared/contract.js';
+
+const { app, action, constants } = require('photoshop');
+
+const safe = (fn, fallback = null) => { try { const v = fn(); return v === undefined ? fallback : v; } catch { return fallback; } };
+const plain = b => (b ? { left: b.left, top: b.top, right: b.right, bottom: b.bottom } : null);
+
+// 설치된 폰트: PostScript 이름 → { family, style } (한 번만 읽음)
+let fonts = null;
+function fontMap() {
+  if (fonts) return fonts;
+  fonts = new Map();
+  try { for (const f of Array.from(app.fonts)) fonts.set(f.postScriptName, { family: f.family, style: f.style }); } catch (e) { console.error(e); }
+  return fonts;
+}
+export const hasFont = ps => fontMap().has(ps);
+
+// 문서 → { docId, name, width, height(원래 크기), resolution, tree, contentRight, designRight, occupied, hasInfo,
+//         selectedIds, infoSubs, selTree, timing }
+// 선택한 레이어만 (F42): 글자 스타일·테두리는 선택한 레이어(그룹이면 그 안)만 읽음. 우리 그룹 안에서 선택한 것은 무시.
+// infoSubs = 우리 그룹 안 하위 그룹들 { id, name, sourceId, rects(카드 상자) } — 새 카드가 피할 곳, 다시 넣으면 바꿀 것
+// light: 같은 문서의 앞선 전체 읽기 — 선택만 바뀐 때(패널 미리 보기) 선택한 부분만 새로 읽고 나머지는 그대로 씀 (selTree)
+export async function readDoc(doc, { light = null } = {}) {
+  const t0 = Date.now();
+  const timing = {};
+  const texts = [];
+  const shapes = []; // 테두리·모서리를 읽어 볼 레이어 (F37): 보이는 픽셀·모양(채우기) 레이어
+  const K = constants.LayerKind || {};
+  const boxKinds = [K.NORMAL, K.SOLIDFILL, K.GRADIENTFILL, K.PATTERNFILL].filter(v => v != null);
+  const active = safe(() => Array.from(doc.activeLayers).map(l => l.id), []) || [];
+  const sel = new Set(active);
+  const found = new Set(); // 우리 그룹 밖에서 찾은 선택
+  let infoSubs = [];
+  let infoLayer = null; // 우리 그룹 (원래 크기 읽기용, F46)
+  const walk = (list, shown, top, inSel) => Array.from(list || []).map(l => {
+    const kind = layerKind(l, constants.LayerKind);
+    const group = kind === 'group';
+    const node = { id: l.id, name: safe(() => l.name, ''), kind,
+      visible: !!safe(() => l.visible), bounds: plain(safe(() => l.boundsNoEffects)), background: !!safe(() => l.isBackgroundLayer, false) };
+    const mineSel = inSel || sel.has(l.id);
+    if (group && isInfoGroup(node)) { // 우리 그룹 안은 글자·선택을 안 읽고, 하위 그룹과 카드 상자만
+      node.children = [];
+      if (top) { infoSubs = infoSubsOf(l); infoLayer = infoLayer || l; }
+      return node;
+    }
+    if (sel.has(l.id)) found.add(l.id);
+    if (group) node.children = walk(l.layers, shown && node.visible, false, mineSel);
+    if (!mineSel) return node; // 선택 밖: 트리(시안 끝·메모 영역 계산용)만
+    if (node.kind === 'text' && shown && node.visible) texts.push(node);
+    if (node.kind === 'layer' && shown && node.visible && !node.background && node.bounds) {
+      const k = safe(() => l.kind);
+      if (boxKinds.includes(k)) shapes.push({ node, pixel: k === K.NORMAL });
+    }
+    return node;
+  });
+  const lightOk = light && light.docId === doc.id && light.tree;
+  let tree = null, selTree = null;
+  if (lightOk) {
+    // 선택한 레이어만 새로: 위 그룹 중 숨김이 있거나 우리 그룹 안이면 뺌
+    const roots = [];
+    for (const l of safe(() => Array.from(doc.activeLayers), []) || []) {
+      let p = safe(() => l.parent), shown = true, ours = false;
+      while (p && p.typename !== 'Document') {
+        if (!safe(() => p.visible, true)) shown = false;
+        if (isInfoGroup({ name: safe(() => p.name, ''), kind: 'group' })) ours = true;
+        p = safe(() => p.parent);
+      }
+      if (!ours) roots.push({ l, shown });
+    }
+    // 위 그룹이 숨김이면 그 선택은 숨김으로 표시 → sectionsOfSelection이 뺌 (F44)
+    selTree = roots.flatMap(({ l, shown }) => walk([l], shown, false, false).map(n => (shown ? n : { ...n, visible: false })));
+    selTree = selTree.filter(n => !isInfoGroup(n));
+  } else {
+    tree = walk(doc.layers, true, true, false);
+  }
+  timing.walkMs = Date.now() - t0;
+  const resolution = safe(() => doc.resolution, 72) || 72;
+  if (texts.length) {
+    const res = await action.batchPlay(texts.map(t => ({ _obj: 'get', _target: [{ _property: 'textKey' }, { _ref: 'layer', _id: t.id }, { _ref: 'document', _id: doc.id }] })), {});
+    texts.forEach((t, i) => {
+      const r = res?.[i];
+      t.styles = r && r._obj !== 'error' ? stylesFromTextKey(r.textKey, { resolution, lookup: ps => fontMap().get(ps) || null }) : [];
+      const c = r && r._obj !== 'error' ? r.textKey?.textKey : null; // 글자 내용
+      if (typeof c === 'string') t.contents = c;
+    });
+  }
+  timing.textMs = Date.now() - t0 - timing.walkMs;
+  const tb = Date.now();
+  if (shapes.length) await readBoxes(doc, shapes, resolution);
+  timing.boxMs = Date.now() - tb;
+  timing.boxLayers = shapes.length;
+  timing.texts = texts.length;
+  if (lightOk) {
+    timing.totalMs = Date.now() - t0;
+    const ids = selTree.map(n => n.id);
+    return { ...light, timing, selTree, selectedIds: ids };
+  }
+  const info = tree.find(isInfoGroup);
+  // 원래 크기 (F46): XMP → 예전 그룹 이름 → 숨긴 레이어, 우리 그룹이 있을 때만. 없으면 지금 캔버스
+  const stored = info ? await storedSize(doc, infoLayer) : null;
+  const size = (stored && stored.size) || { width: Math.round(doc.width), height: Math.round(doc.height) };
+  const contentRight = contentRightOf(tree, size.width);
+  const designRight = designRightOf(tree, size.width);
+  const hasArtboard = await hasArtboardOf(tree.filter(n => n.kind === 'group'));
+  timing.totalMs = Date.now() - t0;
+  console.log(`폰트 정보 읽기: ${timing.totalMs}ms (레이어 ${timing.walkMs}, 글자 ${timing.textMs} / ${texts.length}개, 테두리 ${timing.boxMs} / ${timing.boxLayers}개)`);
+  return { timing, hasArtboard, docId: doc.id, name: doc.name, ...size, resolution, tree, selTree: null, contentRight, designRight,
+    occupied: occupiedOf(tree, Math.min(designRight ?? contentRight, size.width), size.width, size.height), hasInfo: !!info, sizeFrom: stored ? stored.from : null,
+    selectedIds: active.filter(id => found.has(id)), infoSubs };
+}
+
+// 우리 그룹 안 하위 그룹들 (F42): 이름의 ·#{id}로 원래 레이어를 찾고, '카드' 상자는 새 카드가 피할 곳
+function infoSubsOf(g) {
+  const out = [];
+  for (const sub of safe(() => Array.from(g.layers), []) || []) {
+    if (layerKind(sub, constants.LayerKind) !== 'group') continue; // 숨긴 원래 크기 레이어 등은 하위 그룹 아님
+    const name = safe(() => sub.name, '');
+    const rects = [];
+    const walkRects = list => {
+      for (const l of safe(() => Array.from(list), []) || []) {
+        if (layerKind(l, constants.LayerKind) === 'group') walkRects(safe(() => l.layers, []));
+        else if (safe(() => l.name) === '카드') { const b = plain(safe(() => l.boundsNoEffects)); if (b) rects.push(b); }
+      }
+    };
+    walkRects(safe(() => sub.layers, []));
+    out.push({ id: sub.id, name, sourceId: subGroupId(name), rects });
+  }
+  return out;
+}
+
+// 테두리·모서리 (F37, 읽기만): 모양(채우기) 레이어는 모양 획·라이브 모양 모서리·레이어 스타일을 get,
+// 픽셀 레이어는 레이어 스타일만 (획·모서리가 없으니, F39). 실패하거나 키가 없으면 그 레이어는 박스 아님 (오류 없이 건너뜀)
+const SHAPE_PROPS = ['AGMStrokeStyleInfo', 'keyOriginType', 'layerEffects'];
+const PIXEL_PROPS = ['layerEffects'];
+async function readBoxes(doc, shapes, resolution) {
+  const reqs = shapes.flatMap(({ node, pixel }) => (pixel ? PIXEL_PROPS : SHAPE_PROPS).map(p => ({ node, p })));
+  let res = [];
+  try {
+    res = await action.batchPlay(reqs.map(({ node, p }) => ({ _obj: 'get', _target: [{ _property: p }, { _ref: 'layer', _id: node.id }, { _ref: 'document', _id: doc.id }] })), {});
+  } catch (e) { console.error(e); return; }
+  const got = new Map(); // node → { prop: 결과 }
+  reqs.forEach(({ node, p }, i) => { const r = res?.[i]; if (!got.has(node)) got.set(node, {}); got.get(node)[p] = r && r._obj !== 'error' ? r : null; });
+  for (const [node, d] of got) {
+    const box = boxFromDescriptors({ stroke: d.AGMStrokeStyleInfo ?? null, origin: d.keyOriginType ?? null, effects: d.layerEffects ?? null }, resolution);
+    if (box) node.box = box;
+  }
+}
+
+// 맨 위 단계 그룹 중 대지가 있는지 (읽기만)
+async function hasArtboardOf(groups) {
+  if (!groups.length) return false;
+  try {
+    const res = await action.batchPlay(groups.map(g => ({ _obj: 'get', _target: [{ _property: 'artboardEnabled' }, { _ref: 'layer', _id: g.id }] })), {});
+    return res.some(r => r && r.artboardEnabled === true);
+  } catch { return false; }
+}
+
+export const defaultScale = r => (isMobilePsd(r.name, r.width) ? 2 : 1);
+
+// 카드 형식만 (2026-12-08). 선택한 레이어만 (F42): 선택마다 구역, 이미 있는 카드는 피함 (다시 넣는 레이어의 카드는 바뀌니 빼고)
+export function planOf(r, scale) {
+  const sections = sectionsOfSelection(r.selTree || r.tree, r.selectedIds || []);
+  const again = new Set(sections.map(s => s.sourceId));
+  const taken = (r.infoSubs || []).filter(g => !again.has(g.sourceId)).flatMap(g => g.rects);
+  return planFontInfo(sections, {
+    canvasW: r.width, canvasH: r.height, contentRight: r.contentRight, designWidth: r.width, scale,
+    designRight: r.designRight, occupied: r.occupied, connectors: !r.hasArtboard, taken,
+  });
+}
